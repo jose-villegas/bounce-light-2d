@@ -28,11 +28,11 @@ Nearby objects shade and tint each other. The strength is turned up here to show
 
 ## Under the hood
 
-| All the lights, in one small texture | A small copy of the scene | Blurred toward the light: shadow | Blurred all round: colour |
+| All the lights | The scene, small | Its shadows | Its colour |
 |---|---|---|---|
-| <img src="Documentation~/images/how-field.jpg" width="190" alt="The light field texture"> | <img src="Documentation~/images/how-scene.jpg" width="190" alt="The scene capture"> | <img src="Documentation~/images/how-shadow.jpg" width="190" alt="The shadow"> | <img src="Documentation~/images/how-bounce.jpg" width="190" alt="The bounced colour"> |
+| <img src="Documentation~/images/how-field.jpg" width="180" alt="The light field texture"> | <img src="Documentation~/images/how-scene.jpg" width="180" alt="The scene capture"> | <img src="Documentation~/images/how-shadow.jpg" width="180" alt="The shadow"> | <img src="Documentation~/images/how-bounce.jpg" width="180" alt="The bounced colour"> |
 
-No compute shaders, and nothing read back from the frame. [More](Documentation~/how-it-works.md)
+Four small textures. No compute shaders, and nothing read back from the frame. [More](Documentation~/how-it-works.md)
 
 ## Try it
 
@@ -42,7 +42,7 @@ Add it to `Packages/manifest.json`, then follow [Getting started](Documentation~
 "com.baiyuandian.bouncelight2d": "https://github.com/jose-villegas/bounce-light-2d.git#v0.1.0"
 ```
 
-Your sprites take the light with one line in their shader:
+Your sprites take the light in their shader, with one include and one line:
 
 ```hlsl
 color.rgb *= BL2D_TintAt(worldPosition);
