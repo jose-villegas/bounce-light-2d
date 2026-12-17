@@ -7,7 +7,7 @@ Needs Unity 6000.3 (URP 17.3) or newer, with the 2D renderer. The tests pass on 
 Add this to the project's `Packages/manifest.json`:
 
 ```json
-"com.baiyuandian.bouncelight2d": "https://github.com/jose-villegas/bounce-light-2d.git#v0.2.0"
+"com.baiyuandian.bouncelight2d": "https://github.com/jose-villegas/bounce-light-2d.git#v0.2.1"
 ```
 
 Until 1.0, a minor version may change the API: keep the tag.

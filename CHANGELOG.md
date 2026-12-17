@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Under a sprite, the bounce is measured against the background as the lights there would show it, so a pale sprite
+  near a lamp no longer flares with the lamp's light counted a second time.
+
 ## 0.2.0
 
 - The camera can move: scroll, zoom and roll. The settings' Moving Camera is on by default.

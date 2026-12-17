@@ -158,6 +158,37 @@ namespace Baiyuandian.BounceLight.Tests
             Assert.That(near.r, Is.GreaterThan(near.g + 0.003f), "above a red block, where no shadow falls");
         }
 
+        // The copy is drawn lit, so a lamp's light is in what the gather reads: under a sprite, it must not come back as
+        // bounce on top of the lamp's own.
+        [Test]
+        public void UnderALamp_TheOverlay_LeavesOpenSceneAsItWas()
+        {
+            var field = Uniform(new Color(0.5f, 0.5f, 0.5f, 0f));
+            var colour = Uniform(Color.clear);
+            try
+            {
+                Shader.SetGlobalTexture("_BL2D_FieldTex", field);
+                Shader.SetGlobalTexture("_BL2D_FieldColorTex", colour);
+                Shader.SetGlobalFloat(FieldOnId, 1f);
+                Gather(Sky * 1.5f, alphaZeroBlock: true, background: Sky * 1.5f);
+
+                Assert.That(Composite(0.4f, 0.5f, 0.5f).g, Is.EqualTo(0.4f).Within(0.01f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(field);
+                Object.DestroyImmediate(colour);
+            }
+        }
+
+        private static Texture2D Uniform(Color color)
+        {
+            var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
+            texture.SetPixels(System.Array.ConvertAll(new Color[16], _ => color));
+            texture.Apply();
+            return texture;
+        }
+
         private static void LightFrom(Vector2 direction)
         {
             Shader.SetGlobalVector(DirectionId, direction);
@@ -171,10 +202,10 @@ namespace Baiyuandian.BounceLight.Tests
             };
         }
 
-        private void Gather(Color block, bool alphaZeroBlock = false)
+        private void Gather(Color block, bool alphaZeroBlock = false, Color? background = null)
         {
             Object.DestroyImmediate(_scene);
-            _scene = LightPictures.SceneCopy(Size, Size, Sky, block, alphaZeroBlock ? Rect.zero : Middle);
+            _scene = LightPictures.SceneCopy(Size, Size, background ?? Sky, block, alphaZeroBlock ? Rect.zero : Middle);
             _gather.SetFloat("_TapStepScale", Reach / 8f / ViewHeight);
             _gather.SetFloat("_TapAspect", 1f);
             _gather.SetFloat("_SideAspect", 1f);

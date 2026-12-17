@@ -71,8 +71,12 @@ fixed4 BounceOverlayFrag(BounceOverlayVaryings IN) : SV_Target
     #ifdef BL2D_NEUTRAL_COLOR
         fixed3 ambient = BL2D_NEUTRAL_COLOR(worldPos, _AmbientColor.rgb);
     #else
+        // Under a sprite, the background as the lights there would show it: the copy is drawn lit, and against the
+        // unlit background a lamp's light would be counted again as bounce.
         fixed4 here = tex2D(_BL2D_SceneTex, BL2D_SceneUV(worldPos));
-        fixed3 ambient = lerp(here.rgb, _AmbientColor.rgb, here.a);
+        float3 key = _BL2D_MainColor.a > 0.5 ? _BL2D_MainColor.rgb : float3(1.0, 1.0, 1.0);
+        fixed3 litBackground = _AmbientColor.rgb * BL2D_TintAt(worldPos) / max(key * BL2D_MainMagnitude(), 1e-3);
+        fixed3 ambient = lerp(here.rgb, litBackground, here.a);
     #endif
     fixed3 bounce = (gathered.rgb - ambient) * _BounceStrength * magnitude;
     fixed3 color = shadowTint * 0.5 + bounce;

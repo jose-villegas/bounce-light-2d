@@ -77,7 +77,7 @@ To change how the shadows and the colour fall on your scene:
 | Hook | Says |
 |---|---|
 | `BL2D_SHADOW_RECEIVED(worldPos)`, in the gather | How much of a shadow lands there, 0 to 1 |
-| `BL2D_NEUTRAL_COLOR(worldPos, background)`, in the overlay | The colour the bounce is measured against there: scenery that looks like it gets no tint. By default, what the scene copy shows there where no sprite covers it |
+| `BL2D_NEUTRAL_COLOR(worldPos, background)`, in the overlay | The colour the bounce is measured against there: scenery that looks like it gets no tint. By default, what the scene copy shows there where no sprite covers it, and under a sprite the camera's background as the lights there would show it |
 | `BL2D_MAX_LIFT(magnitude)`, in the overlay | The most the overlay may multiply the frame by, where that much light falls |
 
 A hook that calls the light's functions needs `LightField.cginc` included before it.
