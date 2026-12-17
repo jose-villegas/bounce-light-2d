@@ -1,0 +1,63 @@
+# Shaders
+
+## Making a sprite take the light
+
+Include the library, and multiply the sprite's colour by the light at its place in the world:
+
+```hlsl
+#include "Packages/com.baiyuandian.bouncelight2d/ShaderLibrary/LightField.cginc"
+
+color.rgb *= BL2D_TintAt(worldPosition);
+```
+
+Don't put the `_BL2D_` uniforms in a `Properties` block: a material's own value would hide the global one.
+
+## Turning with the light
+
+<img src="images/turning.webp" width="360">
+
+Highlights and drop shadows that turn or slide with the light should use the **flow**, not the direction:
+
+```hlsl
+float2 flow = BL2D_FlowAtLOD(worldPosition, receiverRadius);
+```
+
+Where a light passes straight over a sprite, the direction flips from one texel to the next and a highlight would snap
+round by 180 degrees. The flow's length says how sure it is, and shrinks to nothing there, so the highlight fades
+through the middle. The receiver radius averages the light over a small disc, so a light crossing a sprite turns it
+gradually.
+
+## What a shader can ask
+
+| Functions | Give |
+|---|---|
+| `BL2D_MainDirection()`, `BL2D_MainTint()`, `BL2D_ShadowFade()` | The main light alone |
+| `BL2D_DirectionAt`, `BL2D_MagnitudeAt`, `BL2D_TintAt`, `BL2D_ShadowFadeAt` (world position) | The main light with the lights near that point. The `...LOD` versions work in a vertex shader |
+| `BL2D_LocalTintAt` (world position) | The nearby lights without the main one |
+| `BL2D_FlowAtLOD`, `BL2D_LocalFlowAtLOD` (world position, receiver radius) | A direction that isn't normalized: its length says how sure it is |
+| `BL2D_TintMaskedAtLOD`, `BL2D_DirectionMaskedAtLOD` (world position, mask) | The main light alone wherever the strongest tagged light's tag is in the mask, bit *i* for tag *i*, so a lamp can glow without lighting itself. Any other light there is left out with it. Elsewhere, the same as without a mask. `BL2D_TagInMaskAtLOD` says which of the two applies |
+| `BL2D_LocalColorAt` (world position) | The nearby lights' blended colour, and the main light's where they have none |
+| `BL2D_MainMagnitude()`, `BL2D_FieldUV` (world position) | The main light's intensity, and where a point lies in the field's textures |
+
+These functions, the `_BL2D_` uniforms and the hooks below are what to build on; the rest of the library may change.
+
+## Changing the bounce light
+
+To change how the shadows and the colour fall on your scene:
+
+1. Copy `BounceGather.shader` or `BounceOverlay.shader` into your project and give it a name of your own.
+2. Change its includes to `Packages/com.baiyuandian.bouncelight2d/ShaderLibrary/...`.
+3. Define any of these before the include.
+4. Assign the copy in the settings.
+
+| Hook | Says |
+|---|---|
+| `BL2D_SHADOW_RECEIVED(worldPos)`, in the gather | How much of a shadow lands there, 0 to 1 |
+| `BL2D_NEUTRAL_COLOR(worldPos, background)`, in the overlay | The colour the bounce is measured against there: scenery that looks like it gets no tint. By default, the camera's background colour |
+| `BL2D_MAX_LIFT(magnitude)`, in the overlay | The most the overlay may multiply the frame by, where that much light falls |
+
+A hook that calls the light's functions needs `LightField.cginc` included before it. `worldPos` comes from the light
+field's rectangle, so it needs a running `LightField`.
+
+Keep the rest as it is: the gather's two passes in their order, its `BL2D_LOW_QUALITY` keyword, which phones use, and
+the overlay's blending.
