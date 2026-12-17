@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The camera can move: scroll, zoom and roll. The settings' Moving Camera is on by default.
 - Lights that don't reach the view take no place among the 32.

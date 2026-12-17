@@ -1,6 +1,6 @@
 {
   "name": "com.baiyuandian.bouncelight2d",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Bounce Light 2D",
   "description": "Light for URP 2D scenes seen from above: up to 32 point and beam lights that any shader reads with one or two samples, and soft shadows and colour that nearby sprites bounce onto each other. No compute shaders, and nothing read back from the frame.",
   "unity": "6000.3",

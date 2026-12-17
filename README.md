@@ -51,7 +51,7 @@ Four small textures. No compute shaders, and nothing read back from the frame. [
 Add it to `Packages/manifest.json`, then follow [Getting started](Documentation~/getting-started.md):
 
 ```json
-"com.baiyuandian.bouncelight2d": "https://github.com/jose-villegas/bounce-light-2d.git#v0.1.0"
+"com.baiyuandian.bouncelight2d": "https://github.com/jose-villegas/bounce-light-2d.git#v0.2.0"
 ```
 
 Your sprites take the light in their shader, with one include and one line:
