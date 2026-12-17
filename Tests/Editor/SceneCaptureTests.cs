@@ -24,6 +24,7 @@ namespace Baiyuandian.BounceLight.Tests
         {
             Assume.That(Screen.width >= 16 && Screen.height >= 16, "needs a screen to size from");
             _settings = ScriptableObject.CreateInstance<BounceLightSettings>();
+            _settings.MovingCamera = false;
             _settings.CaptureDownscale = Downscale;
             _settings.CaptureFrameInterval = FrameInterval;
             _camera = new GameObject("SceneCaptureTests", typeof(Camera));
@@ -53,12 +54,13 @@ namespace Baiyuandian.BounceLight.Tests
         {
             _capture.ResolutionScale = 0.5f;
             Render();
-            Assert.That(_capture.CaptureTexture.width, Is.EqualTo((int)(Screen.width * 0.5f) / Downscale));
-            Assert.That(_capture.CaptureTexture.height, Is.EqualTo((int)(Screen.height * 0.5f) / Downscale));
+            var camera = _camera.GetComponent<Camera>();
+            Assert.That(_capture.CaptureTexture.width, Is.EqualTo((int)(camera.pixelWidth * 0.5f) / Downscale));
+            Assert.That(_capture.CaptureTexture.height, Is.EqualTo((int)(camera.pixelHeight * 0.5f) / Downscale));
 
             _capture.ResolutionScale = 1f;
             Render();
-            Assert.That(_capture.CaptureTexture.width, Is.EqualTo(Screen.width / Downscale));
+            Assert.That(_capture.CaptureTexture.width, Is.EqualTo(camera.pixelWidth / Downscale));
         }
 
         [Test]
@@ -97,10 +99,53 @@ namespace Baiyuandian.BounceLight.Tests
             for (var i = 0; i < 10; i++)
             {
                 Call("LateUpdate");
-                captures = _capture.ContentVersion;
+                captures += CaptureCamera().enabled ? 1 : 0;
             }
 
             Assert.That(captures, Is.LessThanOrEqualTo(2));
+        }
+
+        // Its camera switched on for a frame that isn't drawn, say one skipped: the copy is still the one before.
+        [Test]
+        public void ACopyIsOnlyCountedOnceItIsDrawn()
+        {
+            Call("OnEnable");
+            Render();
+            Render();
+
+            Assert.That(_capture.ContentVersion, Is.EqualTo(0));
+
+            CaptureCamera().Render();
+            Call("OnDisable");
+
+            Assert.That(_capture.ContentVersion, Is.EqualTo(1));
+            Assert.That(_capture.ContentArea.IsEmpty, Is.False);
+        }
+
+        [Test]
+        public void ARolledCamera_IsCopiedUpright()
+        {
+            _camera.transform.rotation = Quaternion.Euler(0f, 0f, 30f);
+
+            Render();
+
+            Assert.That(Quaternion.Angle(CaptureCamera().transform.rotation, Quaternion.identity), Is.LessThan(1e-3f));
+        }
+
+        [Test]
+        public void AMovingCamera_IsCopiedAtOnceWhereItGoes_AStillOneWaitsItsTurn()
+        {
+            Render();
+            Call("LateUpdate");
+            _camera.transform.position = new Vector3(30f, 0f, 0f);
+
+            Call("LateUpdate");
+            Assert.That(CaptureCamera().enabled, Is.False, "a still camera waits");
+
+            _settings.MovingCamera = true;
+            Call("LateUpdate");
+            Assert.That(CaptureCamera().enabled, Is.True, "a moving one doesn't");
+            Assert.That(CaptureCamera().transform.position.x, Is.EqualTo(30f).Within(1f));
         }
 
         [Test]
@@ -140,7 +185,7 @@ namespace Baiyuandian.BounceLight.Tests
 
         private Camera CaptureCamera()
         {
-            return _camera.transform.Find("SceneCaptureCamera").GetComponent<Camera>();
+            return _capture.CaptureCamera;
         }
 
         // Puts the capture at the end of its wait and runs a frame.

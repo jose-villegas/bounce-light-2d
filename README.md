@@ -2,7 +2,9 @@
 
 **Lights, soft shadows and bounced colour for Unity 2D scenes seen from above.**
 
-<img src="Documentation~/images/hero.webp" width="810" alt="Two coloured lights circling through a board of balloons at night">
+| A puzzle board | A village, day to night |
+|---|---|
+| <img src="Documentation~/images/hero.webp" width="400" alt="Two coloured lights circling through a board of balloons at night"> | <img src="Documentation~/images/village.webp" width="400" alt="The camera travelling over a pixel-art village as day turns to night and lanterns light up"> |
 
 ## Lights
 
@@ -26,6 +28,16 @@ Nearby objects shade and tint each other. The strength is turned up here to show
 |---|---|
 | <img src="Documentation~/images/main-light.webp" width="300" alt="Highlights and shadows turning as the main light goes round"> | <img src="Documentation~/images/turning.webp" width="300" alt="Highlights turning toward passing lights"> |
 
+## A camera that moves
+
+The light holds still on the world while the camera scrolls and zooms: the village above is a camera travelling.
+
+## Mirrors
+
+<img src="Documentation~/images/mirror-ball.jpg" width="400" alt="Two mirror balls on a village path at night, reflecting the ground and the people near them">
+
+The copy of the scene the shadows come from also gives reflections. A Mirror Ball shader comes with it.
+
 ## Under the hood
 
 | All the lights | The scene, small | Its shadows | Its colour |
@@ -48,7 +60,7 @@ Your sprites take the light in their shader, with one include and one line:
 color.rgb *= BL2D_TintAt(worldPosition);
 ```
 
-**Needs** Unity 6000.3 or newer with URP 2D, Gamma colour, and one orthographic camera that stays still.
+**Needs** Unity 6000.3 or newer with URP 2D, Gamma colour, and one orthographic camera.
 
 ## Documentation
 
@@ -58,4 +70,6 @@ color.rgb *= BL2D_TintAt(worldPosition);
 [How it works](Documentation~/how-it-works.md) ·
 [Changelog](CHANGELOG.md)
 
-The pictures are from [BalloonParty](https://github.com/jose-villegas/BalloonParty), the game it was made for. MIT licence.
+The board is from [BalloonParty](https://github.com/jose-villegas/BalloonParty), the game it was made for. The village is
+drawn with [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by Pixel-boy and AAA (CC0). MIT
+licence.

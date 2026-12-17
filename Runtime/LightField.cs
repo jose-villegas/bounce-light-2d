@@ -65,7 +65,8 @@ namespace Baiyuandian.BounceLight
         private readonly Vector4[] _renderedColors = new Vector4[ShaderStampCapacity];
         private readonly float[] _renderedTags = new float[ShaderStampCapacity];
 
-        private LightFieldArea _area;
+        private WorldArea _area;
+        private bool _hasArea;
         private int _maxLights;
         private float _stampAspect = 1f;
         private float _epsilonX;
@@ -106,9 +107,59 @@ namespace Baiyuandian.BounceLight
             _renderAccumulator = share * RenderInterval();
         }
 
-        /// <summary>Call once a frame: ends the flashes that are over and draws the field if a light has changed.</summary>
-        /// <param name="viewSize">The world size the field covers, centred on the origin; another one than last time
-        /// builds it again.</param>
+        /// <summary>Call once a frame: ends the flashes that are over and draws the field if a light has changed. The field
+        /// covers what <paramref name="camera" /> sees; with the settings' <see cref="BounceLightSettings.MovingCamera" />
+        /// on, with a margin round it, and it is drawn again when the camera has moved or zoomed far enough.</summary>
+        public void Tick(Camera camera, float deltaTime, float unscaledDeltaTime)
+        {
+            var view = WorldArea.View(camera);
+            Tick(_settings.MovingCamera
+                ? WorldArea.Around(view, _settings.Margin, _settings.TexelsPerUnit, _settings.ColorDownscale, _area)
+                : WorldArea.Of(view, _settings.TexelsPerUnit), deltaTime, unscaledDeltaTime);
+        }
+
+        /// <summary>As the other, with the field over a rectangle of the world you choose: a small level can have all of it
+        /// covered, whatever the camera does. Another size than last time builds the textures again.</summary>
+        public void Tick(Rect area, float deltaTime, float unscaledDeltaTime)
+        {
+            Tick(WorldArea.Of(area, _settings.TexelsPerUnit), deltaTime, unscaledDeltaTime);
+        }
+
+        /// <summary>Turns <paramref name="light"/> on: the field composites it every render until the returned
+        /// registration is disposed. Setting the light's properties (position, intensity, …) draws the field
+        /// again — the caller owns the light's whole on/off/animate lifecycle.</summary>
+        public IDisposable RegisterLight(FieldLight light)
+        {
+            var registration = new Registration(this, light);
+            _lights.Add(registration);
+            return registration;
+        }
+
+        /// <summary>Fire-and-forget one-shot flash of a point light — see <see cref="Flash(FieldLight,float)"/>.
+        /// Without a tint it flashes in the main light's colour.</summary>
+        public void Flash(Vector3 position, float radius, float intensity, float seconds, LightTint tint = default)
+        {
+            Flash(new FieldLight(position, radius, intensity, tint), seconds);
+        }
+
+        /// <summary>Turns <paramref name="light"/> (a point or a beam) on for <paramref name="seconds"/> of game time,
+        /// with nothing to keep or dispose: for an emitter (a pooled object, an explosion) that is
+        /// gone before the flash ends. Zero seconds or fewer does nothing.</summary>
+        public void Flash(FieldLight light, float seconds)
+        {
+            if (seconds > 0f)
+            {
+                _lights.Add(new Registration(this, light, seconds));
+            }
+        }
+
+        /// <summary>Turns every registered light off at once (each registration's own dispose still works).</summary>
+        public void ClearLights()
+        {
+            _lights.Clear();
+            _dirty = true;
+        }
+
         // Re-renders the field's pipeline only when a registered light changed AND the cadence cap (see
         // FieldFrameInterval) allows it — a fast-moving light would otherwise dirty the field every frame,
         // running the pipeline at the display's full refresh rate for identical visuals. An idle scene
@@ -116,13 +167,17 @@ namespace Baiyuandian.BounceLight
         // freshly built batch is also compared against the one last sent to the GPU (BatchUnchanged) — a
         // write the RT's texel resolution can't distinguish (sub-texel drift, a converged fade tail) is
         // absorbed rather than paying for a visually identical re-render.
-        public void Tick(Vector2 viewSize, float deltaTime, float unscaledDeltaTime)
+        private void Tick(WorldArea area, float deltaTime, float unscaledDeltaTime)
         {
             EndFlashes(deltaTime);
-
-            if (_area == null || _area.Size != viewSize)
+            if (area.IsEmpty)
             {
-                Cover(viewSize);
+                return;
+            }
+
+            if (!_hasArea || !area.Equals(_area))
+            {
+                Cover(area);
             }
 
             // FieldFrameInterval is authored as "every N frames at 60 fps"; reinterpreted here as seconds
@@ -176,41 +231,6 @@ namespace Baiyuandian.BounceLight
                 Shader.SetGlobalFloat(FieldOnId, 1f);
                 _fieldOn = true;
             }
-        }
-
-        /// <summary>Turns <paramref name="light"/> on: the field composites it every render until the returned
-        /// registration is disposed. Setting the light's properties (position, intensity, …) draws the field
-        /// again — the caller owns the light's whole on/off/animate lifecycle.</summary>
-        public IDisposable RegisterLight(FieldLight light)
-        {
-            var registration = new Registration(this, light);
-            _lights.Add(registration);
-            return registration;
-        }
-
-        /// <summary>Fire-and-forget one-shot flash of a point light — see <see cref="Flash(FieldLight,float)"/>.
-        /// Without a tint it flashes in the main light's colour.</summary>
-        public void Flash(Vector3 position, float radius, float intensity, float seconds, LightTint tint = default)
-        {
-            Flash(new FieldLight(position, radius, intensity, tint), seconds);
-        }
-
-        /// <summary>Turns <paramref name="light"/> (a point or a beam) on for <paramref name="seconds"/> of game time,
-        /// with nothing to keep or dispose: for an emitter (a pooled object, an explosion) that is
-        /// gone before the flash ends. Zero seconds or fewer does nothing.</summary>
-        public void Flash(FieldLight light, float seconds)
-        {
-            if (seconds > 0f)
-            {
-                _lights.Add(new Registration(this, light, seconds));
-            }
-        }
-
-        /// <summary>Turns every registered light off at once (each registration's own dispose still works).</summary>
-        public void ClearLights()
-        {
-            _lights.Clear();
-            _dirty = true;
         }
 
         private void Unregister(Registration registration)
@@ -273,13 +293,19 @@ namespace Baiyuandian.BounceLight
 
             foreach (var registration in _lights)
             {
+                // A light that doesn't reach the field takes no place in it, so a large level can hold any number of them.
+                var light = registration.Light;
+                if (!_area.IsReachedBy(light.Position, light.EndPosition, Mathf.Max(light.Radius, light.EndRadius)))
+                {
+                    continue;
+                }
+
                 if (count >= _maxLights)
                 {
                     WarnOverflowOnce();
                     break;
                 }
 
-                var light = registration.Light;
                 // A stamp is a capsule: xy = start UV, zw = end UV. Point light ⇒ end == start.
                 var startUV = _area.WorldToUV(light.Position);
                 var endUV = _area.WorldToUV(light.EndPosition);
@@ -374,16 +400,18 @@ namespace Baiyuandian.BounceLight
                 return;
             }
 
-            Debug.LogWarning($"[BounceLight2D] more than {_maxLights} lights registered — the extras " +
+            Debug.LogWarning($"[BounceLight2D] more than {_maxLights} lights in view — the extras " +
                              "are dropped this render. Raise MaxLights in the settings (up to the shader's " +
                              $"{ShaderStampCapacity}) if this is real.");
             _warnedOverflow = true;
         }
 
-        private void Cover(Vector2 viewSize)
+        private void Cover(WorldArea area)
         {
-            var isFirst = _area == null;
-            _area = new LightFieldArea(viewSize, _settings.TexelsPerUnit);
+            var isFirst = !_hasArea;
+            var isAnotherSize = area.Width != _area.Width || area.Height != _area.Height;
+            _area = area;
+            _hasArea = true;
             if (isFirst)
             {
                 _maxLights = Mathf.Clamp(_settings.MaxLights, 1, ShaderStampCapacity);
@@ -391,7 +419,7 @@ namespace Baiyuandian.BounceLight
                     _area.Width, _area.Height, _settings.ColorDownscale,
                     _settings.AccumulateShader, _settings.GradientShader);
             }
-            else
+            else if (isAnotherSize)
             {
                 _resources.Resize(_area.Width, _area.Height, _settings.ColorDownscale);
             }
@@ -414,7 +442,7 @@ namespace Baiyuandian.BounceLight
             // channel is bilinear like R/GB, so an interpolated tag would decode to a wrong one.
             Shader.SetGlobalVector(TexelSizeId, new Vector4(1f / _area.Width, 1f / _area.Height, 0f, 0f));
 
-            // Nothing rendered yet at this size, so this tick renders whatever its gates say.
+            // Nothing rendered yet for this area, so this tick renders whatever its gates say.
             _fieldOn = false;
             _renderedCount = -1;
         }

@@ -29,8 +29,11 @@
 
 sampler2D _MainTex;
 float4 _MainTex_TexelSize;
+float4 _LightMin;  // xy = world-space min corner of what the copy shows
+float4 _LightSize; // xy = its world-space size
 half   _TapStepScale;
 half   _TapAspect;
+half   _SideAspect; // the copy's aspect, or 1 to turn the sideways bounce on the screen instead of in the world
 half   _TapDecay;
 half   _TapStart;
 // _MipSpread/_ShadowMipSpread stay float — they feed log2/lod.
@@ -49,7 +52,7 @@ fixed4 BounceGatherFrag(v2f_img IN) : SV_Target
     // march below turns that snap into a hard border around each mapped light. Flow shrinks
     // toward 0 at a cancellation (the step shrinks, so the shadow fades THROUGH rest instead
     // of flipping); its length is exactly 1 at rest / field-off, leaving those unchanged.
-    float2 worldPos = _BL2D_FieldMin.xy + IN.uv * _BL2D_FieldSize.xy;
+    float2 worldPos = _LightMin.xy + IN.uv * _LightSize.xy;
     float2 downLight = -BL2D_FlowAtLOD(worldPos, 0.0);
     float2 stepBase = float2(downLight.x / _TapAspect, downLight.y) * _TapStepScale;
 
@@ -90,11 +93,13 @@ fixed4 BounceGatherFrag(v2f_img IN) : SV_Target
     }
 
     // --- Bounce: BL2D_BOUNCE_DIRS directions (primary + secondary at 90° spacing) ---
+    half sideAspect = _SideAspect > 0.0 ? _SideAspect : 1.0;
+    float2 side = float2(-stepBase.y / sideAspect, stepBase.x * sideAspect);
     half2 dirs[4] = {
         stepBase,                                // 0°   (primary, down-light)
-        float2(-stepBase.y, stepBase.x),         // +90°
+        side,                                    // +90°
         -stepBase,                               // 180° (up-light)
-        float2(stepBase.y, -stepBase.x)          // -90°
+        -side                                    // -90°
     };
     half dirWeights[4] = { 1.0, _SecondaryWeight, _SecondaryWeight, _SecondaryWeight };
 

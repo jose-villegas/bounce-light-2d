@@ -31,11 +31,12 @@ Add `BounceLight2D` to the camera. It adds `SceneCapture` too. Give both the set
 The light is drawn on Unity's `TransparentFX` layer, so the camera must draw that layer.
 
 <details>
-<summary>Why leave out the background, and how to let a ground lend its colour</summary>
+<summary>Why leave out the background, and how to put a ground in the copy anyway</summary>
 
 Whatever the capture finds opaque casts a shadow and takes none, so a captured background would be one object as large
-as the screen. To let a ground lend its colour, draw it with a shader that writes no alpha (`ColorMask RGB`), and define
-[`BL2D_NEUTRAL_COLOR`](shaders.md#changing-the-bounce-light), so it doesn't tint itself.
+as the screen. To let a ground lend its colour and show in [reflections](shaders.md#reflections), capture its layer and
+draw it with a shader that writes no alpha (`ColorMask RGB`): it then casts nothing, and the bounce is measured against
+it, so it doesn't tint itself.
 
 </details>
 
@@ -59,10 +60,10 @@ public class SceneLights : MonoBehaviour
         _field.RegisterLight(new FieldLight(Vector3.zero, radius: 3f, intensity: 2f, new LightTint(Color.red)));
     }
 
-    private void Update()
+    // Late, once whatever moves the camera has moved it this frame.
+    private void LateUpdate()
     {
-        var height = Camera.main.orthographicSize * 2f;
-        _field.Tick(new Vector2(height * Camera.main.aspect, height), Time.deltaTime, Time.unscaledDeltaTime);
+        _field.Tick(Camera.main, Time.deltaTime, Time.unscaledDeltaTime);
     }
 
     private void OnDestroy()
@@ -74,9 +75,24 @@ public class SceneLights : MonoBehaviour
 
 The red light shows on shaders that read it: [Shaders](shaders.md) has the one line it takes.
 
+## Moving the camera
+
+The settings' **Moving Camera** is on by default: the light covers a margin round the view, at least as wide as the
+**Reach**, in steps that keep it still on the world. Move the camera before `LateUpdate` ends, in `Update` or an earlier
+`LateUpdate`: the light is placed then, and a follow camera or Cinemachine's brain that runs later leaves it a frame
+behind.
+
+Its copy of the scene has a fixed number of texels to the world unit, the settings' **Capture Texels Per Unit**. Zoomed
+in, it is coarser than the screen; zoomed out, it grows, up to 1024 texels a side, past which it halves its texels to
+the unit.
+
+For a camera that never scrolls or zooms, not even to shake, switch it off: the textures then cover the view alone, at a
+share of the screen's resolution, and cost less. To light a fixed part of the world with a camera that moves inside it,
+call `Tick(rect, ...)` instead.
+
 ## What it can't do
 
-- **Move the camera.** It must be orthographic and stay still over the world's origin.
+- **A perspective camera.** It must be orthographic, looking straight down the Z axis.
 - **Linear colour.** It is set up for Gamma.
 - **Light more than one camera at a time.**
 - **Long shadows.** The main light is a sun high above a flat scene. Every shadow has the same short reach, set in the

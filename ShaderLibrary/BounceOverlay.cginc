@@ -8,7 +8,8 @@
 //
 // Two hooks, defined before this include:
 //   BL2D_NEUTRAL_COLOR(worldPos, background)  the colour the bounce is measured against there: scenery that
-//     looks like it gets no tint. Without it, the camera's background colour.
+//     looks like it gets no tint. Without it, what the scene copy shows there where no sprite covers it: a ground
+//     drawn into the copy without alpha, or else the camera's background colour.
 //   BL2D_MAX_LIFT(magnitude)  the most the overlay may multiply the frame by, where that much light falls.
 //     Without it, no limit but the target's own.
 
@@ -16,6 +17,8 @@
 #include "LightField.cginc"
 
 sampler2D _LightTex;
+float4 _LightMin;  // xy = world-space min corner of what the buffer covers
+float4 _LightSize; // xy = its world-space size
 fixed4 _ShadowTint;
 float  _ShadowStrength;
 float  _BounceStrength;
@@ -25,32 +28,32 @@ fixed4 _AmbientColor;
 struct BounceOverlayInput
 {
     float4 vertex   : POSITION;
-    float2 texcoord : TEXCOORD0;
 };
 
 struct BounceOverlayVaryings
 {
     float4 vertex   : SV_POSITION;
-    float2 texcoord : TEXCOORD0;
+    float2 worldPos : TEXCOORD0;
 };
 
 BounceOverlayVaryings BounceOverlayVert(BounceOverlayInput IN)
 {
     BounceOverlayVaryings OUT;
     OUT.vertex = UnityObjectToClipPos(IN.vertex);
-    OUT.texcoord = IN.texcoord;
+    OUT.worldPos = mul(unity_ObjectToWorld, float4(IN.vertex.xyz, 1.0)).xy;
     return OUT;
 }
 
 fixed4 BounceOverlayFrag(BounceOverlayVaryings IN) : SV_Target
 {
-    fixed4 gathered = tex2D(_LightTex, IN.texcoord);
+    // Both textures are read by where this pixel is in the world, not on the screen: the buffer was made from a copy
+    // of the frame before, and the camera may have moved since.
+    float2 worldPos = IN.worldPos;
+    fixed4 gathered = tex2D(_LightTex, (worldPos - _LightMin.xy) / max(_LightSize.xy, 1e-4));
 
-    // Local light magnitude from the field at this fragment's world position
-    // (overlay UV mapped through the field bounds). Field-off the helper returns
+    // Local light magnitude from the field at this fragment's world position. Field-off the helper returns
     // the flat global intensity everywhere. The strengths come without the light's
     // intensity: it is applied here, at each pixel.
-    float2 worldPos = _BL2D_FieldMin.xy + IN.texcoord * _BL2D_FieldSize.xy;
     float magnitude = BL2D_MagnitudeAt(worldPos);
 
     // Shadow scales by RELATIVE magnitude (local / reference): field-off this is
@@ -68,7 +71,8 @@ fixed4 BounceOverlayFrag(BounceOverlayVaryings IN) : SV_Target
     #ifdef BL2D_NEUTRAL_COLOR
         fixed3 ambient = BL2D_NEUTRAL_COLOR(worldPos, _AmbientColor.rgb);
     #else
-        fixed3 ambient = _AmbientColor.rgb;
+        fixed4 here = tex2D(_BL2D_SceneTex, BL2D_SceneUV(worldPos));
+        fixed3 ambient = lerp(here.rgb, _AmbientColor.rgb, here.a);
     #endif
     fixed3 bounce = (gathered.rgb - ambient) * _BounceStrength * magnitude;
     fixed3 color = shadowTint * 0.5 + bounce;

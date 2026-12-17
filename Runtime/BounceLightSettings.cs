@@ -8,6 +8,16 @@ namespace Baiyuandian.BounceLight
     [CreateAssetMenu(menuName = "Bounce Light 2D/Settings", fileName = "BounceLightSettings")]
     public sealed class BounceLightSettings : ScriptableObject
     {
+        [Header("Camera")]
+        [Tooltip("The camera scrolls or zooms: the light covers a margin round the view and holds still on the world. " +
+                 "Switch it off for a camera that never does: it then draws fewer texels.")]
+        [SerializeField] private bool _movingCamera = true;
+
+        [Tooltip("With a moving camera, how far past the view the light is drawn, in world units: at least the Reach below, " +
+                 "so that what is just outside still casts into view, and more for a fast camera.")]
+        [Min(0f)]
+        [SerializeField] private float _margin = 1.5f;
+
         [Header("Field — Resolution")]
         [Tooltip("Field density (texels per world unit). Higher = smoother light; the texture stays small and is only " +
                  "drawn again when a light changes.")]
@@ -48,7 +58,11 @@ namespace Baiyuandian.BounceLight
         [SerializeField] private Shader _gradientShader;
 
         [Header("Scene Capture")]
-        [Tooltip("How many times smaller than the screen the copy of the scene is, per axis.")]
+        [Tooltip("With a moving camera, how fine the copy of the scene is, in texels per world unit: the same at every zoom, " +
+                 "so its texels stay on the same spots of the world.")]
+        [SerializeField] [Range(8, 64)] private int _captureTexelsPerUnit = 24;
+
+        [Tooltip("With a camera that never moves, how many times smaller than the screen the copy of the scene is, per axis.")]
         [SerializeField] [Range(2, 16)] private int _captureDownscale = 8;
 
         [Tooltip("Capture every Nth frame at 60 fps (counted in seconds, so a faster display costs no more). The " +
@@ -74,15 +88,17 @@ namespace Baiyuandian.BounceLight
 
         [Tooltip("How aggressively the march cone widens — each tap samples a higher mip " +
                  "level (mip = spread × log₂(1 + tapIndex)), capturing averaged scene color " +
-                 "over an increasing solid angle. 0 disables (flat march, all mip 0).")]
+                 "over an increasing solid angle. 0 disables (flat march, all mip 0). With a moving camera, " +
+                 "past 1.33 changes nothing.")]
         [Range(0f, 2f)]
         [SerializeField] private float _mipSpread = 0.7f;
 
         [Tooltip("Shadow-specific mip spread — controls distance-dependent penumbra. " +
                  "Higher than the bounce spread means shadows soften faster with distance " +
-                 "(sharp at contact, soft far away). 0 = uses the bounce spread instead.")]
+                 "(sharp at contact, soft far away). 0 uses the bounce spread. With a moving camera, " +
+                 "past 1.33 changes nothing.")]
         [Range(0f, 4f)]
-        [SerializeField] private float _shadowMipSpread = 1.4f;
+        [SerializeField] private float _shadowMipSpread = 1.33f;
 
         [Header("Bounce Light — Shadow")]
         [Tooltip("How dark a full shadow is: 0 = none, 1 = all the way to the tint.")]
@@ -111,6 +127,20 @@ namespace Baiyuandian.BounceLight
         [Tooltip("Lays them over the frame: the package's BounceOverlay, or your own copy of it. Assigned here so a build " +
                  "keeps it.")]
         [SerializeField] private Shader _overlayShader;
+
+        /// <summary>Whether the camera scrolls or zooms.</summary>
+        public bool MovingCamera
+        {
+            get => _movingCamera;
+            set => _movingCamera = value;
+        }
+
+        /// <summary>How far past the view the light is drawn for a moving camera, in world units.</summary>
+        public float Margin
+        {
+            get => _margin;
+            set => _margin = value;
+        }
 
         public int TexelsPerUnit
         {
@@ -158,6 +188,12 @@ namespace Baiyuandian.BounceLight
         {
             get => _gradientShader;
             set => _gradientShader = value;
+        }
+
+        public int CaptureTexelsPerUnit
+        {
+            get => _captureTexelsPerUnit;
+            set => _captureTexelsPerUnit = value;
         }
 
         public int CaptureDownscale

@@ -33,7 +33,18 @@ For each point of a small texture, a shader steps through the copy of the scene.
 stands in the way: the shadow. In four directions, or two on phones, it adds up the colours nearby: the bounce. Each
 step reads a blurrier level of the copy, so both come out soft. One blended quad then lays the result over the frame.
 
-Any shader can read the copy as `_BL2D_SceneTex`, for a rough reflection of the screen. It has mipmaps, and its alpha says
-how much of each pixel a sprite covers.
+Any shader can read the copy as `_BL2D_SceneTex`, for [reflections](shaders.md#reflections). It has mipmaps, and its
+alpha says how much of each pixel a sprite covers.
+
+## A camera that moves
+
+The copy, the shadows and the light field each cover a rectangle of the world: the view, with a margin round it at
+least as wide as the shadows reach (the field covers a rectangle of your own with `Tick(rect, ...)`). The rectangle
+moves in steps of 16 texels, so a texel, and the first four levels of the copy's blur, always cover the same patch of
+the world, and the light stays still on what it falls on. Everything is read by its place in the world, so the light
+worked out from the copy before still lines up after the camera has moved.
+
+Each step draws the field and the copy again at once, whatever their intervals. After a cut to somewhere the copy
+doesn't cover, the shadows and the bounce are left out for the one frame the new copy takes.
 
 It uses no compute shaders and reads nothing back from the frame.

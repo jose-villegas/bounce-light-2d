@@ -5,21 +5,30 @@ namespace Baiyuandian.BounceLight
 {
     /// <summary>The bounce light: what the sprites in view shade and tint round them, worked out from the
     /// <see cref="SceneCapture" />'s small copy of the scene and laid over the frame.</summary>
+    // Late, so the settings' scales are this frame's, and before the capture, which may start its texture over.
+    [DefaultExecutionOrder(SceneCapture.Order - 1)]
     [RequireComponent(typeof(Camera))]
     [RequireComponent(typeof(SceneCapture))]
     public sealed class BounceLight2D : MonoBehaviour
     {
         private const int TapCount = 8;
+
+        // The last of the 8 taps reads mip level spread × log₂ 8. With a moving camera it stops at the last level that
+        // holds still on the world.
+        private const float MaxMovingMipSpread = WorldArea.SteadyMips / 3f;
         private const float OverlayDistance = 5f;
 
         private static readonly int TapStepScaleId = Shader.PropertyToID("_TapStepScale");
         private static readonly int TapAspectId = Shader.PropertyToID("_TapAspect");
+        private static readonly int SideAspectId = Shader.PropertyToID("_SideAspect");
         private static readonly int TapDecayId = Shader.PropertyToID("_TapDecay");
         private static readonly int TapStartId = Shader.PropertyToID("_TapStart");
         private static readonly int MipSpreadId = Shader.PropertyToID("_MipSpread");
         private static readonly int ShadowMipSpreadId = Shader.PropertyToID("_ShadowMipSpread");
         private static readonly int SecondaryWeightId = Shader.PropertyToID("_SecondaryWeight");
         private static readonly int LightTexId = Shader.PropertyToID("_LightTex");
+        private static readonly int LightMinId = Shader.PropertyToID("_LightMin");
+        private static readonly int LightSizeId = Shader.PropertyToID("_LightSize");
         private static readonly int ShadowTintId = Shader.PropertyToID("_ShadowTint");
         private static readonly int ShadowStrengthId = Shader.PropertyToID("_ShadowStrength");
         private static readonly int BounceStrengthId = Shader.PropertyToID("_BounceStrength");
@@ -43,6 +52,7 @@ namespace Baiyuandian.BounceLight
         private MeshRenderer _overlayRenderer;
         private Transform _overlayTransform;
         private int _lastContentVersion = -1;
+        private WorldArea _lightArea;
 
         public RenderTexture LightTexture => _workTarget;
 
@@ -58,6 +68,9 @@ namespace Baiyuandian.BounceLight
         private void OnEnable()
         {
             _capture.Acquire();
+
+            // What was gathered before it was switched off may be of another place.
+            _lastContentVersion = -1;
         }
 
         private void LateUpdate()
@@ -72,7 +85,7 @@ namespace Baiyuandian.BounceLight
             // (the buffer refreshes with each capture anyway) and buys
             // running outside URP's RenderGraph, which rejects mid-render-loop Graphics.Blit.
             var source = _capture.CaptureTexture;
-            if (source == null)
+            if (source == null || _capture.ContentVersion == 0)
             {
                 SetOverlayVisible(false);
                 return;
@@ -105,13 +118,16 @@ namespace Baiyuandian.BounceLight
             if (rebuild)
             {
                 _lastContentVersion = _capture.ContentVersion;
+                PushArea(_capture.ContentArea);
                 Graphics.Blit(source, _gatherTarget, _gatherMaterial, 0);
                 Graphics.Blit(_gatherTarget, _workTarget, _gatherMaterial, 1);
                 _overlayMaterial.SetTexture(LightTexId, _workTarget);
             }
 
             FitOverlayToFrustum();
-            SetOverlayVisible(true);
+
+            // After a cut to another place, the light of the old one is no use.
+            SetOverlayVisible(_lightArea.Overlaps(WorldArea.View(_camera)));
         }
 
         private void OnDisable()
@@ -125,20 +141,9 @@ namespace Baiyuandian.BounceLight
             ReleaseTarget(ref _gatherTarget);
             ReleaseTarget(ref _workTarget);
 
-            if (_gatherMaterial != null)
-            {
-                Destroy(_gatherMaterial);
-            }
-
-            if (_overlayMaterial != null)
-            {
-                Destroy(_overlayMaterial);
-            }
-
-            if (_overlayMesh != null)
-            {
-                Destroy(_overlayMesh);
-            }
+            CoreUtils.Destroy(_gatherMaterial);
+            CoreUtils.Destroy(_overlayMaterial);
+            CoreUtils.Destroy(_overlayMesh);
         }
 
         private bool EnsureResources()
@@ -244,16 +249,20 @@ namespace Baiyuandian.BounceLight
         {
             // The gather takes its march direction at each pixel from the light field, so only the
             // scalars that turn a unit direction into a UV step go up: the world→UV scale (tap
-            // distance over view height) and the aspect that corrects X.
-            var worldHeight = _camera.orthographicSize * 2f;
+            // distance over the copy's height) and the aspect that corrects X.
+            var area = _capture.ContentArea;
             var stepWorld = _settings.Reach / TapCount;
-            _gatherMaterial.SetFloat(TapStepScaleId, stepWorld / worldHeight);
-            _gatherMaterial.SetFloat(TapAspectId, _camera.aspect);
+            _gatherMaterial.SetFloat(TapStepScaleId, stepWorld / area.Size.y);
+            _gatherMaterial.SetFloat(TapAspectId, area.Size.x / area.Size.y);
+
+            // A moving camera's copy changes shape as it zooms, and the sideways bounce must not change with it.
+            _gatherMaterial.SetFloat(SideAspectId, _settings.MovingCamera ? area.Size.x / area.Size.y : 1f);
 
             _gatherMaterial.SetFloat(TapDecayId, _settings.TapDecay);
             _gatherMaterial.SetFloat(TapStartId, _settings.TapStart);
-            _gatherMaterial.SetFloat(MipSpreadId, _settings.MipSpread);
-            _gatherMaterial.SetFloat(ShadowMipSpreadId, _settings.ShadowMipSpread);
+            var maxSpread = _settings.MovingCamera ? MaxMovingMipSpread : float.MaxValue;
+            _gatherMaterial.SetFloat(MipSpreadId, Mathf.Min(_settings.MipSpread, maxSpread));
+            _gatherMaterial.SetFloat(ShadowMipSpreadId, Mathf.Min(_settings.ShadowMipSpread, maxSpread));
             _gatherMaterial.SetFloat(SecondaryWeightId, _settings.SecondaryBounceWeight);
 
             _overlayMaterial.SetColor(ShadowTintId, _settings.ShadowTint);
@@ -274,6 +283,16 @@ namespace Baiyuandian.BounceLight
             // refreshes rather than every display frame — which is when the capture itself last
             // re-matched its clear colour, so it's more correct as well as cheaper.
             _overlayMaterial.SetColor(AmbientColorId, _capture.ClearColor);
+        }
+
+        // The light's buffer covers what the copy it was made from shows, wherever the camera is by now.
+        private void PushArea(WorldArea area)
+        {
+            _lightArea = area;
+            _gatherMaterial.SetVector(LightMinId, area.Min);
+            _gatherMaterial.SetVector(LightSizeId, area.Size);
+            _overlayMaterial.SetVector(LightMinId, area.Min);
+            _overlayMaterial.SetVector(LightSizeId, area.Size);
         }
 
         private void FitOverlayToFrustum()
@@ -311,7 +330,7 @@ namespace Baiyuandian.BounceLight
             }
 
             target.Release();
-            Destroy(target);
+            CoreUtils.Destroy(target);
             target = null;
         }
     }

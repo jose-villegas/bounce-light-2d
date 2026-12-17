@@ -16,6 +16,7 @@ namespace Baiyuandian.BounceLight.Tests
         private static readonly int ColorId = Shader.PropertyToID("_BL2D_MainColor");
         private static readonly int IntensityId = Shader.PropertyToID("_BL2D_MainIntensity");
         private static readonly int FieldOnId = Shader.PropertyToID("_BL2D_FieldOn");
+        private static readonly int SceneId = Shader.PropertyToID("_BL2D_SceneTex");
         private static readonly int BoundsMinId = Shader.PropertyToID("_BL2D_FieldMin");
         private static readonly int BoundsSizeId = Shader.PropertyToID("_BL2D_FieldSize");
 
@@ -46,6 +47,9 @@ namespace Baiyuandian.BounceLight.Tests
             Shader.SetGlobalColor(ColorId, Color.white);
             Shader.SetGlobalFloat(IntensityId, 1f);
             Shader.SetGlobalFloat(FieldOnId, 0f);
+
+            // Covered everywhere, so the bounce is measured against the background colour.
+            Shader.SetGlobalTexture(SceneId, Texture2D.whiteTexture);
             Shader.SetGlobalVector(BoundsMinId, new Vector4(-2f, -2f));
             Shader.SetGlobalVector(BoundsSizeId, new Vector4(4f, 4f));
             LightFrom(Vector2.up);
@@ -173,6 +177,9 @@ namespace Baiyuandian.BounceLight.Tests
             _scene = LightPictures.SceneCopy(Size, Size, Sky, block, alphaZeroBlock ? Rect.zero : Middle);
             _gather.SetFloat("_TapStepScale", Reach / 8f / ViewHeight);
             _gather.SetFloat("_TapAspect", 1f);
+            _gather.SetFloat("_SideAspect", 1f);
+            _gather.SetVector("_LightMin", new Vector4(-2f, -2f));
+            _gather.SetVector("_LightSize", new Vector4(4f, 4f));
             _gather.SetFloat("_TapDecay", 0.8f);
             _gather.SetFloat("_TapStart", 1f);
             _gather.SetFloat("_MipSpread", 0.3f);
@@ -187,6 +194,10 @@ namespace Baiyuandian.BounceLight.Tests
         {
             LightPictures.Fill(_frame, new Color(grey, grey, grey));
             _overlay.SetTexture("_LightTex", _light);
+
+            // A blit's quad stands from 0 to 1 in the world.
+            _overlay.SetVector("_LightMin", Vector4.zero);
+            _overlay.SetVector("_LightSize", Vector4.one);
             _overlay.SetColor("_AmbientColor", Sky);
             _overlay.SetFloat("_MagnitudeRef", 1f);
             Graphics.Blit(null, _frame, _overlay, 0);

@@ -377,6 +377,36 @@ namespace Baiyuandian.BounceLight.Tests
             return new LightField(_settings);
         }
 
+        // A rectangle of the same size somewhere else keeps the textures and is drawn there.
+        [Test]
+        public void ARectangleElsewhere_MovesTheField()
+        {
+            Tick();
+            _field.Tick(new Rect(new Vector2(40f, 3f) - _view * 0.5f, _view), 1f, 1f);
+
+            Assert.That((Vector2)Shader.GetGlobalVector("_BL2D_FieldMin"), Is.EqualTo(new Vector2(40f, 3f) - _view * 0.5f));
+            Assert.That((Vector2)Shader.GetGlobalVector("_BL2D_FieldSize"), Is.EqualTo(_view));
+        }
+
+        // Street lamps: far more than the field holds, few of them in view.
+        [Test]
+        public void LightsOutOfView_TakeNoPlaceInTheField()
+        {
+            for (var i = 0; i < 40; i++)
+            {
+                _field.RegisterLight(new FieldLight(new Vector3(20f + i, 0f), 1f, 1f));
+            }
+
+            _field.RegisterLight(new FieldLight(Vector3.zero, 1f, 1f));
+            _field.RegisterLight(FieldLight.Segment(new Vector3(-20f, 3f), new Vector3(20f, 3f), 0.5f, 1f));
+
+            Tick();
+
+            Assert.That(Field(Vector2.zero).r, Is.GreaterThan(0.7f), "the one in view, turned on last");
+            Assert.That(Field(new Vector2(0f, 3f)).r, Is.GreaterThan(0.6f), "a beam with both ends out of view");
+            LogAssert.NoUnexpectedReceived();
+        }
+
         private void AssertDraws(System.Action change, string what)
         {
             Tick();
@@ -393,7 +423,7 @@ namespace Baiyuandian.BounceLight.Tests
 
         private void Tick(float deltaTime, float unscaledDeltaTime)
         {
-            _field.Tick(_view, deltaTime, unscaledDeltaTime);
+            _field.Tick(new Rect(_view * -0.5f, _view), deltaTime, unscaledDeltaTime);
         }
 
         private void Mark()

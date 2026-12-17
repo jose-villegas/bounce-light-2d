@@ -44,7 +44,7 @@ It falls everywhere. Call it once, and again whenever it changes: changing it ne
 
 | | Drawn |
 |---|---|
-| **Light field** | Only after a light was turned on or off or has changed. A change smaller than half a texel is skipped. It runs on unscaled time, so lights still move while the game is paused |
+| **Light field** | Only after a light was turned on or off or has changed, or the camera has moved a step, about two-thirds of a unit at the default density, which draws it at once. A change smaller than half a texel is skipped. It runs on unscaled time, so lights still move while the game is paused |
 | **Scene capture and bounce light** | On a timer of their own |
 
 Intervals are written as "every Nth frame at 60 frames a second" and counted in seconds, so a 120 Hz screen costs no
@@ -63,7 +63,7 @@ more.
 | `AmbientLight` | The main light |
 | `FieldLight` | One light you own |
 | `LightTint` | A light's colour and tag |
-| `LightField` | Draws the lights. Call `Tick(...)` once a frame, and `Dispose()` at the end |
+| `LightField` | Draws the lights. Call `Tick(camera, ...)` once a frame, after the camera has moved, and `Dispose()` at the end. `Tick(rect, ...)` covers a rectangle of the world you choose instead |
 | `SceneCapture` | The small copy of the scene. It is drawn only while something holds it (`Acquire` and `Release`) |
 | `BounceLight2D` | The shadows and the colour between objects |
 | `BounceLightSettings` | Sizes, timing, strengths and shaders |

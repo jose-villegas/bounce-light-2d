@@ -35,6 +35,9 @@ sampler2D _BL2D_FieldColorTex;
 // The small copy of the scene SceneCapture draws, with mipmaps: RGB = the scene over the camera's background colour,
 // A = how much of the pixel a sprite covers. A rough reflection of the screen reads it.
 sampler2D _BL2D_SceneTex;
+float4    _BL2D_SceneMin;  // xy = world-space min corner of what it shows
+float4    _BL2D_SceneSize; // xy = its world-space size
+float     _BL2D_DrawingScene; // 1 while it is being drawn: nothing in it may read it then
 
 // Normalized, toward the light; upper-left until the global is set, as at edit time.
 float2 BL2D_MainDirection()
@@ -67,6 +70,35 @@ float2 BL2D_FieldUV(float2 worldPos)
 {
     float2 size = max(_BL2D_FieldSize.xy, 1e-4);
     return saturate((worldPos - _BL2D_FieldMin.xy) / size);
+}
+
+// World XY → the scene copy's UV, clamped to its edge.
+float2 BL2D_SceneUV(float2 worldPos)
+{
+    return saturate((worldPos - _BL2D_SceneMin.xy) / max(_BL2D_SceneSize.xy, 1e-4));
+}
+
+// What a mirror ball shows at a point of it: the scene around the ball, bent round it, as the copy has it. A is how much
+// of it there is: 0 past the copy's edge, in the middle, where the ball would see itself, while the copy itself is drawn,
+// and with no copy.
+//   reach: how far round the ball it sees, in radii
+//   wrap:  0 is a flat picture of that, 1 crowds it to the rim as a round mirror does
+float4 BL2D_BallReflection(float2 worldPos, float2 center, float radius, float reach, float wrap)
+{
+    if (_BL2D_DrawingScene > 0.5 || _BL2D_SceneSize.x <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float2 offset = (worldPos - center) / max(radius, 1e-4);
+    float r = length(offset);
+    float bent = saturate(r / max(sqrt(1.0 - min(r * r, 0.99)), 0.1));
+    float away = lerp(r, bent, wrap) * reach;
+    float2 seen = center + offset / max(r, 1e-3) * away * radius;
+
+    float2 uv = (seen - _BL2D_SceneMin.xy) / max(_BL2D_SceneSize.xy, 1e-4);
+    float2 inside = smoothstep(0.0, 0.02, uv) * smoothstep(0.0, 0.02, 1.0 - uv);
+    return float4(tex2Dlod(_BL2D_SceneTex, float4(saturate(uv), 0.0, 0.0)).rgb, inside.x * inside.y * smoothstep(0.8, 1.3, away));
 }
 
 // Raw field taps. The LOD variant is for the vertex stage, which can't use gradient-based tex2D (target 3.5).
