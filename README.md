@@ -28,10 +28,6 @@ Nearby objects shade and tint each other. The strength is turned up here to show
 |---|---|
 | <img src="Documentation~/images/main-light.webp" width="300" alt="Highlights and shadows turning as the main light goes round"> | <img src="Documentation~/images/turning.webp" width="300" alt="Highlights turning toward passing lights"> |
 
-## A camera that moves
-
-The light holds still on the world while the camera scrolls and zooms: the village above is a camera travelling.
-
 ## Mirrors
 
 <img src="Documentation~/images/mirror-ball.jpg" width="400" alt="Two mirror balls on a village path at night, reflecting the ground and the people near them">
