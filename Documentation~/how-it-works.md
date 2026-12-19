@@ -7,9 +7,9 @@
   - [Tuning Parameters](#tuning-parameters)
     - [Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength)
   - [Shadow Sampling](#shadow-sampling)
-  - [Where the taps land](#where-the-taps-land)
-  - [Why the mip level grows logarithmically](#why-the-mip-level-grows-logarithmically)
-  - [From taps to the frame](#from-taps-to-the-frame)
+  - [Tap Positions](#tap-positions)
+  - [Mip Level Selection](#mip-level-selection)
+  - [Light Accumulation and Compositing](#light-accumulation-and-compositing)
 - [Moving Camera](#moving-camera)
 
 ## The light field
@@ -179,7 +179,7 @@ The plot uses a reduced copy of the [coverage picture](images/how-cover.jpg). Th
 below use the [package defaults](../Runtime/BounceLightSettings.cs), with 24 capture texels per world unit
 and only the main light.
 
-### Where the taps land
+### Tap Positions
 
 The shader reads the [light flow](shaders.md#turning-with-the-light) once at **P**. Call that vector
 $\mathbf{F}$. It points toward the light. For tap $n$, counting from 1, `Reach` $R$ sets the step size
@@ -199,7 +199,7 @@ Where a local light opposes the main light, the flow can shrink. That pulls all 
 To find a tap in the texture, the shader divides its horizontal and vertical offsets by the capture's world
 width and height respectively. The same texture coordinates locate that point on every mip.
 
-### Why the mip level grows logarithmically
+### Mip Level Selection
 
 Stand at **P** and draw two rays, each at angle $\theta$ to the direction of travel. At distance $d$,
 the strip between them is $2d\tan\theta$ wide. Double the distance and the strip doubles in width.
@@ -234,7 +234,7 @@ filtering: the sampler picks the nearest available mip (**3** and **1** here) an
 texels within it. That's why taps 4, 5 and 6 in [Shadow Sampling](#shadow-sampling) all read mip 3. The shader takes just
 one sample per tap, so a thin object can still slip between taps.
 
-### From taps to the frame
+### Light Accumulation and Compositing
 
 For the **shadow**, the shader averages coverage $A_n$ toward the light, using the [tap weights](#weights) $w_n$.
 It then scales the result by how much of **P** is open:

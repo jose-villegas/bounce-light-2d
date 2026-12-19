@@ -96,6 +96,6 @@ call `Tick(rect, ...)` instead.
 - **Linear colour.** It is set up for Gamma.
 - **Light more than one camera at a time.**
 - **Long shadows.** The main light is a sun high above a flat scene. All objects share the same short
-  [march](how-it-works.md#where-the-taps-land), regardless of height.
+  [march](how-it-works.md#tap-positions), regardless of height.
 - **Full global illumination.** Colour bounces once. Only objects in the scene capture count, including
   those in the margin around a moving camera's view.
