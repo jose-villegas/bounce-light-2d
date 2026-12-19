@@ -45,29 +45,42 @@ upper left. Follow the shadow below and to the right of the blue balloon, then l
 the grass between the blue and purple balloons. For this close-up, `Reach` starts at 0.75 world units
 and `GatherDownscale` at 1. The overlay is stronger so the changes show up on the grass.
 
-The squares show one march in world units, drawn horizontally for comparison. Blue shows a bounce march,
-orange a shadow march. The two small pictures show the buffer before the overlay: white means more
-shadow, and RGB shows the gathered colour.
+The diagrams start at **P**, the point being shaded. Each square shows how wide a patch one tap samples.
+Darker squares carry more weight. Blue shows a bounce march, orange a shadow march. The two small pictures
+show the buffer before the overlay: white means more shadow, and RGB shows the gathered colour.
 
 [Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength)
 
+<details>
+<summary>Compare bounce taps with the package defaults</summary>
+
+The first row uses the [package defaults](../Runtime/BounceLightSettings.cs). Each row below it changes
+one setting. Distances are in world units.
+
+![Halving Reach compresses the spacing. TapStart 2 shifts the row one step. MipSpread 1 widens later taps. Doubling capture density halves each width. Lower TapDecay fades distant taps in place.](images/cone-settings.png)
+
+Compare the first two rows at 0.75 world units. Halving `Reach` puts tap 8 where tap 4 was.
+The same point now contributes colour from mip 2 instead of mip 1.
+
+</details>
+
 #### Spacing
 
-**`Reach`** — Watch the eight centres move apart. At short reach the shadow hugs the balloon and the
-colour still looks like a copy of it. At long reach the taps pick up more of the surrounding grass and
-other balloons.
+**`Reach`** — Increasing the reach moves the eight centres apart. At short reach the shadow hugs the
+balloon and the colour still looks like a copy of it. At long reach the taps pick up more of the
+surrounding grass and other balloons.
 
 ![Reach increases from 0.3 to 2.4 world units. The shadow extends across the grass as the tap spacing grows.](images/tune-Reach.webp)
 
-**`TapStart`** — At zero the first tap sits on **P**. Move it out and the other seven follow at the
-same spacing. Watch the dark patch move away from the balloon as the nearest taps pass over its edge.
+**`TapStart`** — At zero the first tap sits on **P**. At 2 the last tap lies a step beyond `Reach`.
+The whole row shifts together. Both spacing controls leave each tap's mip level unchanged.
 
 ![TapStart moves from zero to three steps. All eight centres shift together.](images/tune-TapStart.webp)
 
 #### Spread
 
-**`MipSpread`** — Watch the colours meet in the small **Bounce** picture. Wider taps mix the colours
-over a larger area. The shadow stays fixed because it has its own spread here.
+**`MipSpread`** — At zero every bounce tap reads mip 0. Raise it to mix colours over a larger area.
+The shadow stays fixed because it has its own spread here.
 
 ![MipSpread increases from zero to 1.33. The blue squares widen and the balloon colours blend.](images/tune-MipSpread.webp)
 
@@ -79,8 +92,9 @@ The squares grow smoothly, but the picture changes in steps as taps switch mip l
 
 #### Weights
 
-**`TapDecay`** — At 0.1 the first tap carries almost all the weight. At 1 every tap counts equally.
-Watch the distant shadow grow more visible as the shadow near the balloon loses some of its weight.
+**`TapDecay`** — Each tap counts a fraction of the previous one. Counting from 1, tap $n$ has weight
+$w_n=\mathrm{TapDecay}^{n-1}$. At the default of 0.8, tap 8 counts $0.8^7 \approx 0.21$ times as much
+as tap 1. At 1 all taps count equally, so the distant shadow becomes more visible.
 
 ![TapDecay increases from 0.1 to 1. The distant squares darken without moving or growing.](images/tune-TapDecay.webp)
 
@@ -92,7 +106,11 @@ colour appears up and left of it in the buffer. At 1 each of the four directions
 #### Resolution
 
 **`CaptureTexelsPerUnit`** — Watch the shadow resolve into separate edges as the capture gets finer.
-The taps still ask for the same mip levels, but each mip texel now covers less grass.
+Doubling the capture density halves the width of each mip texel in world units.
+
+With a moving camera, the density starts at `CaptureTexelsPerUnit` times `SceneCapture.ResolutionScale`;
+a [wide view](getting-started.md#moving-the-camera) can lower it. With a fixed camera, density depends on
+the screen resolution, `ResolutionScale`, `CaptureDownscale` and the size of the view.
 
 ![Capture density rises from 8 to 48 texels per unit. The footprints shrink and the shadow gains detail.](images/tune-CaptureTexelsPerUnit.webp)
 
@@ -145,8 +163,9 @@ Look straight up from tap 5. At mip 0 the centre is in the gap between balloons.
 is grey: each texel there averages an $8 \times 8$ patch of the original, so the balloons on either side
 still cast some shadow. This is how a sharp edge near a sprite can turn into a soft edge farther away.
 
-The plot uses a reduced copy of the coverage picture above. All three plots start from the
-[package defaults](../Runtime/BounceLightSettings.cs), with 24 capture texels per world unit and only the main light.
+The plot uses a reduced copy of the [coverage picture](images/how-cover.jpg). This plot and the cone diagram
+below use the [package defaults](../Runtime/BounceLightSettings.cs), with 24 capture texels per world unit
+and only the main light.
 
 ### Where the taps land
 
@@ -200,34 +219,12 @@ of 1.33 makes the shadow flare out.
 Read down a column: the bar is the width implied by the level plotted below it. For example, at tap 4,
 $\log_2 4=2$. The shadow requests level 2.66 and the bounce requests 1.40. The capture uses bilinear
 filtering: the sampler picks the nearest available mip (**3** and **1** here) and blends neighbouring
-texels within it. That's why taps 4, 5 and 6 in the first plot all read mip 3. The shader takes just
+texels within it. That's why taps 4, 5 and 6 in [Shadow Sampling](#shadow-sampling) all read mip 3. The shader takes just
 one sample per tap, so a thin object can still slip between taps.
-
-### Tuning the march
-
-Each row changes one setting from the first row. The dots are the centres of the bounce taps, the squares
-show the widths implied by the requested levels, and darker fills mean more weight.
-See [Tuning Parameters](#tuning-parameters) for animated examples.
-
-![Halving Reach compresses the spacing. TapStart 2 shifts the row one step. MipSpread 1 widens later taps. Doubling capture density halves each width. Lower TapDecay fades distant taps in place.](images/cone-settings.png)
-
-- [**Move the centres.**](#spacing) `Reach` stretches the spacing. `TapStart` shifts the whole row: at 0 the first
-  tap reads **P** itself; at 2 the last tap lies a step beyond `Reach`. Neither changes the mip requested
-  by a given tap. Compare the first two rows at 0.75 world units: halving `Reach` puts tap 8 where tap 4
-  was. The same point now contributes colour from mip 2 instead of mip 1.
-- [**Widen the samples.**](#spread) Raise `MipSpread` for softer colour or `ShadowMipSpread` for softer shadows.
-  A zero `ShadowMipSpread` borrows `MipSpread`. Set both to zero to keep every tap at mip 0.
-- [**Change the scale.**](#resolution) Doubling the capture density halves the world width of a mip texel. With a moving
-  camera the density starts at `CaptureTexelsPerUnit` times `SceneCapture.ResolutionScale`; a [wide view](getting-started.md#moving-the-camera)
-  can lower it. With a fixed camera it comes from the screen resolution, `ResolutionScale`, `CaptureDownscale`
-  and the size of the view. `GatherDownscale` changes how many points **P** we shade across the scene.
-- [**Change what counts.**](#weights) Each tap has weight $w_n=\mathrm{TapDecay}^{n-1}$. At the default decay of
-  0.8, tap 8 counts $0.8^7 \approx 0.21$ times as much as tap 1. Lowering the decay favours nearby
-  objects while keeping the same positions and levels.
 
 ### From taps to the frame
 
-For the **shadow**, the shader averages coverage $A_n$ toward the light, weighted by $w_n$.
+For the **shadow**, the shader averages coverage $A_n$ toward the light, using the [tap weights](#weights) $w_n$.
 It then scales the result by how much of **P** is open:
 
 $$
