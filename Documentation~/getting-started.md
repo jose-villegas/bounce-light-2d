@@ -95,6 +95,7 @@ call `Tick(rect, ...)` instead.
 - **A perspective camera.** It must be orthographic, looking straight down the Z axis.
 - **Linear colour.** It is set up for Gamma.
 - **Light more than one camera at a time.**
-- **Long shadows.** The main light is a sun high above a flat scene. Every shadow has the same short reach, set in the
-  settings, and an object only shades or tints what lies within it.
-- **Full global illumination.** Colour bounces once, and nothing off screen counts.
+- **Long shadows.** The main light is a sun high above a flat scene. All objects share the same short
+  [march](how-it-works.md#where-the-taps-land), regardless of height.
+- **Full global illumination.** Colour bounces once. Only objects in the scene capture count, including
+  those in the margin around a moving camera's view.
