@@ -2,6 +2,8 @@
 
 **Lights, soft shadows and bounced colour for Unity 2D scenes seen from above.**
 
+[How it works](Documentation~/how-it-works.md)
+
 | A puzzle board | A village, day to night |
 |---|---|
 | <img src="Documentation~/images/hero.webp" width="400" alt="Two coloured lights circling through a board of balloons at night"> | <img src="Documentation~/images/village.webp" width="400" alt="The camera travelling over a pixel-art village as day turns to night and lanterns light up"> |

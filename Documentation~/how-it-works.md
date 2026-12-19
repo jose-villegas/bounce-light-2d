@@ -14,176 +14,150 @@
 
 ## The light field
 
-| What you see | Brightness and direction | Colour |
+| Frame | Brightness and direction | Colour |
 |---|---|---|
 | <img src="images/how-frame.jpg" width="240"> | <img src="images/how-field.jpg" width="240"> | <img src="images/how-colour.jpg" width="240"> |
 
-Every light is drawn into two small textures. A shader reads them all with one or two samples, however many there are.
+Two textures let a shader read all local lights in one or two samples. The main light is separate.
 
-`_BL2D_FieldTex`, in half floats where the device has them. `BL2D_FieldSample(worldPosition)` reads it raw:
+`BL2D_FieldSample(worldPosition)` reads `_BL2D_FieldTex`:
 
-| Channel | Meaning | With no light near |
+| Channel | Meaning | No local light |
 |---|---|---|
-| **R** | How much the lights add above the main one, with a soft ceiling. The main light isn't in it, so changing that one never redraws the field | 0 |
-| **G, B** | The direction of increasing brightness, weighted by how much the local lights count there. The shader stores this vector as $(\mathbf{v}+1)/2$ | 0.5 |
-| **A** | The tag of the strongest light that has one, where it is above 20% of its own peak, as $(\mathrm{tag}+1)/16$. A tag can't be filtered, so it is read at a texel's centre | 0 |
+| **R** | Combined local brightness with a soft ceiling | 0 |
+| **G, B** | Weighted direction of increasing brightness, encoded as $(\mathbf{v}+1)/2$ | 0.5 |
+| **A** | Strongest tagged light above 20% of its peak, encoded as $(\mathrm{tag}+1)/16$. Read at the texel centre to avoid blending tags. | 0 |
 
-`_BL2D_FieldColorTex` is smaller, with 8 bits a channel: the lights' own colours, blended by how much each adds and
-multiplied by the alpha, which is the share of the added light that has a colour of its own.
+`_BL2D_FieldColorTex` stores the brightness-weighted colour, premultiplied by the fraction of local light
+with its own colour.
 
-The first pass adds up the lights. At distance $d$ from the line between a light's ends, its share of peak
-brightness is $\max(0,1-d/r)^f$, where $r$ is the radius there and $f$ is `FalloffPower`. The second pass
-finds the direction from the way the combined brightness rises.
+The first pass sums lights with falloff $\max(0,1-d/r)^f$, where $d$ is distance from the light's axis,
+$r$ is the local radius and $f$ is `FalloffPower`. The second derives direction from the brightness gradient.
 
 ## The bounce light
 
-| A small copy of the scene | What covers the ground | The shadow | The colour |
+| Scene capture | Sprite coverage | Shadow | Bounced colour |
 |---|---|---|---|
 | <img src="images/how-scene.jpg" width="180"> | <img src="images/how-cover.jpg" width="180"> | <img src="images/how-shadow.jpg" width="180"> | <img src="images/how-bounce.jpg" width="180"> |
 
-Pick a point on the grass beside a balloon. To find its **shadow**, look from that point toward the light.
-How much of the view does the balloon block? To find the **bounce**, look around the point. What colours
-do the nearby balloons lend the grass?
+[SceneCapture](../Runtime/SceneCapture.cs) draws a small copy of the scene into `_BL2D_SceneTex`, also
+used for [reflections](shaders.md#reflections). At each point **P**, the [gather shader](../ShaderLibrary/BounceGather.cginc)
+takes a series of samples called *taps*:
 
-[SceneCapture](../Runtime/SceneCapture.cs) draws a small copy of the scene. Its alpha holds sprite coverage
-and its RGB holds colour. The [gather shader](../ShaderLibrary/BounceGather.cginc) answers both questions by
-sampling this copy at a series of points called *taps*. Other shaders can read the same copy as
-`_BL2D_SceneTex` for [reflections](shaders.md#reflections).
+- **Shadow:** sample sprite coverage (alpha) toward the light.
+- **Bounce:** sample colour (RGB) in four directions around **P**.
 
 ### Tuning Parameters
 
-Each loop varies one value on the [same patch of grass](images/bounce-on.jpg). Light comes from the
-upper left. Follow the shadow below and to the right of the blue balloon, then look at the colour on
-the grass between the blue and purple balloons. For this close-up, `Reach` starts at 0.75 world units
-and `GatherDownscale` at 1. The overlay is stronger so the changes show up on the grass.
-
-The diagrams start at **P**, the point being shaded. Each square shows how wide a patch one tap samples.
-Darker squares carry more weight. Blue shows a bounce march, orange a shadow march. The two small pictures
-show the buffer before the overlay: white means more shadow, and RGB shows the gathered colour.
-
-[Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength)
+Each loop varies one setting on the [same board](images/bounce-on.jpg), lit from the upper left.
+Blue squares show bounce taps; orange squares show shadow taps. Size indicates width, darkness indicates weight.
+The thumbnails show the shadow and colour before compositing.
 
 <details>
 <summary>Compare bounce taps with the package defaults</summary>
 
-The first row uses the [package defaults](../Runtime/BounceLightSettings.cs). Each row below it changes
-one setting. Distances are in world units.
+The first row shows the [defaults](../Runtime/BounceLightSettings.cs). Each subsequent row changes one setting.
 
 ![Halving Reach compresses the spacing. TapStart 2 shifts the row one step. MipSpread 1 widens later taps. Doubling capture density halves each width. Lower TapDecay fades distant taps in place.](images/cone-settings.png)
 
-Compare the first two rows at 0.75 world units. Halving `Reach` puts tap 8 where tap 4 was.
-The same point now contributes colour from mip 2 instead of mip 1.
+At 0.75 world units, halving `Reach` replaces tap 4 (mip 1) with tap 8 (mip 2).
 
 </details>
 
 #### Spacing
 
-**`Reach`** — Increasing the reach moves the eight centres apart. At short reach the shadow hugs the
-balloon and the colour still looks like a copy of it. At long reach the taps pick up more of the
-surrounding grass and other balloons.
+**`Reach`** controls tap spacing. Wider spacing extends shadows and picks up more distant colours.
 
 ![Reach increases from 0.3 to 2.4 world units. The shadow extends across the grass as the tap spacing grows.](images/tune-Reach.webp)
 
-**`TapStart`** — At zero the first tap sits on **P**. At 2 the last tap lies a step beyond `Reach`.
-The whole row shifts together. Both spacing controls leave each tap's mip level unchanged.
+**`TapStart`** shifts all taps by the same number of steps. At 0 the first tap samples **P**.
+At 2 the last tap lands one step beyond `Reach`.
 
 ![TapStart moves from zero to three steps. All eight centres shift together.](images/tune-TapStart.webp)
 
 #### Spread
 
-**`MipSpread`** — At zero every bounce tap reads mip 0. Raise it to mix colours over a larger area.
-The shadow stays fixed because it has its own spread here.
+**`MipSpread`** widens distant bounce taps, blending more colours. At 0 all bounce taps use mip 0.
 
 ![MipSpread increases from zero to 1.33. The blue squares widen and the balloon colours blend.](images/tune-MipSpread.webp)
 
-**`ShadowMipSpread`** — Follow the far edge of the shadow. The first tap always reads mip 0, while
-the farthest taps can reach mip 4. The loop starts just above zero because zero selects `MipSpread`.
-The squares grow smoothly, but the picture changes in steps as taps switch mip levels.
+**`ShadowMipSpread`** softens the far edge of the shadow. At 0 it inherits `MipSpread`.
 
 ![ShadowMipSpread increases from 0.01 to 1.33. The shadow softens and the bounce stays fixed.](images/tune-ShadowMipSpread.webp)
 
 #### Weights
 
-**`TapDecay`** — Each tap counts a fraction of the previous one. Counting from 1, tap $n$ has weight
-$w_n=\mathrm{TapDecay}^{n-1}$. At the default of 0.8, tap 8 counts $0.8^7 \approx 0.21$ times as much
-as tap 1. At 1 all taps count equally, so the distant shadow becomes more visible.
+**`TapDecay`** sets each tap's weight: $w_n=\mathrm{TapDecay}^{n-1}$. At the default of 0.8,
+tap 8 carries about 21% of tap 1's weight. At 1 all taps count equally.
 
 ![TapDecay increases from 0.1 to 1. The distant squares darken without moving or growing.](images/tune-TapDecay.webp)
 
-**`SecondaryBounceWeight`** — At zero the shader only looks down and right. That's why a balloon's
-colour appears up and left of it in the buffer. At 1 each of the four directions counts equally.
+**`SecondaryBounceWeight`** controls the three extra directions. At 0 the shader samples only away
+from the light (down and right here). At 1 all four directions count equally.
 
 ![SecondaryBounceWeight increases from zero to one. Three more arms appear around the starting point and the colour spreads to both sides.](images/tune-SecondaryBounceWeight.webp)
 
 #### Resolution
 
-**`CaptureTexelsPerUnit`** — Watch the shadow resolve into separate edges as the capture gets finer.
-Doubling the capture density halves the width of each mip texel in world units.
-
-With a moving camera, the density starts at `CaptureTexelsPerUnit` times `SceneCapture.ResolutionScale`;
-a [wide view](getting-started.md#moving-the-camera) can lower it. With a fixed camera, density depends on
-the screen resolution, `ResolutionScale`, `CaptureDownscale` and the size of the view.
+**`CaptureTexelsPerUnit`** sets capture density for a [moving camera](getting-started.md#moving-the-camera).
+Doubling it halves each mip texel's world width. Fixed cameras use `CaptureDownscale` instead.
+`SceneCapture.ResolutionScale` scales both modes.
 
 ![Capture density rises from 8 to 48 texels per unit. The footprints shrink and the shadow gains detail.](images/tune-CaptureTexelsPerUnit.webp)
 
-**`GatherDownscale`** — Each dot now represents a starting point **P** in one square world unit.
-At 2 there are half as many per axis as at 1. The soften pass still averages nine texels, so it
-smooths a larger patch of ground.
+**`GatherDownscale`** reduces the number of points shaded per axis. At 2 the shader processes a quarter
+as many points, and the blur covers more ground.
 
 ![GatherDownscale steps from 1 to 4. The grid thins from 24 to 6 points per axis and both buffers soften.](images/tune-GatherDownscale.webp)
 
 #### Strength
 
-Watch the two small pictures stay still. **`ShadowStrength`** changes how far the grass shifts toward
-`ShadowTint` where a shadow falls.
+Both strengths affect only the final overlay.
+
+**`ShadowStrength`** shifts shaded areas toward `ShadowTint`.
 
 ![ShadowStrength rises from zero to one. The grass darkens on the lower right of the balloons.](images/tune-ShadowStrength.webp)
 
-**`BounceStrength`** scales the difference from the background colour. Look for the blue cast on the
-grass above the blue balloon and the deeper purple on the balloon beside it.
+**`BounceStrength`** scales the difference between gathered colour and background colour.
 
 ![BounceStrength rises from zero to two. The tints intensify while both buffer images stay the same.](images/tune-BounceStrength.webp)
 
 <details>
-<summary>How the pictures were made</summary>
+<summary>Regenerating the plots and animations</summary>
 
-The Unity Editor runs the package's gather, soften and overlay passes on the
-[frame without the overlay](images/bounce-off.jpg). The capture uses the balloon silhouettes reconstructed
-from this crop, with a neutral background outside them. The crop spans 2.4 world units.
+Unity applies the overlay to the [original frame](images/bounce-off.jpg). The capture uses balloon
+silhouettes reconstructed from the 2.4-unit crop against a neutral background.
 
-To make the changes visible at this scale, the loops start from the package defaults with `Reach` at 0.75,
-`GatherDownscale` at 1, `ShadowStrength` at 1, a dark blue-grey `ShadowTint` and `BounceStrength` at 0.6.
-Each loop overrides only its named setting. [BalloonParty's light buffer](https://github.com/jose-villegas/BalloonParty/blob/main/Docs/gi-light-buffer.md)
-shows the game's own settings.
+For visibility, the loops use `Reach` 0.75, `GatherDownscale` 1, `ShadowStrength` 1, a dark blue-grey
+`ShadowTint` and `BounceStrength` 0.6. See [BalloonParty](https://github.com/jose-villegas/BalloonParty/blob/main/Docs/gi-light-buffer.md)
+for the game's settings.
 
-From the package root, with Matplotlib, NumPy and Pillow installed, run `python Documentation~/plot_cones.py`
-for the plots or `python Documentation~/animate_cones.py "path/to/Unity"` for the loops. The latter runs
-the Unity 6 Editor in a temporary project and needs a graphics device.
+Run from the package root with Matplotlib, NumPy and Pillow. The loops also need Unity 6 and a graphics device.
+
+```sh
+python Documentation~/plot_cones.py
+python Documentation~/animate_cones.py "path/to/Unity"
+```
 
 </details>
 
 ### Shadow Sampling
 
-Start at **P** and walk to the right, toward the light. Each row below shows the **same strip of ground**
-at a different mip level, enlarged to line up with the others. White is covered, black is open. The numbered
-circles show the order of the taps. Moving right changes where we look; moving down changes how much ground
-each texel covers.
+Each row shows the same [coverage](images/how-cover.jpg) at a different mip level. White is covered,
+black is open. The eight taps move right toward the light. Lower rows cover more ground per texel.
 
 ![Eight equally spaced shadow taps cross two balloons. Taps 1, 2 and 3 use mips 0, 1 and 2, taps 4–6 use mip 3, and taps 7–8 use mip 4.](images/cone-mips.png)
 
-Look straight up from tap 5. At mip 0 the centre is in the gap between balloons. At mip 3 the same spot
-is grey: each texel there averages an $8 \times 8$ patch of the original, so the balloons on either side
-still cast some shadow. This is how a sharp edge near a sprite can turn into a soft edge farther away.
+**Tap 5** sits in a gap between balloons. At mip 0 the gap is black. At mip 3 each texel averages an
+$8 \times 8$ patch, so the nearby balloons contribute partial shadow.
 
-The plot uses a reduced copy of the [coverage picture](images/how-cover.jpg). This plot and the cone diagram
-below use the [package defaults](../Runtime/BounceLightSettings.cs), with 24 capture texels per world unit
-and only the main light.
+Both plots use the [package defaults](../Runtime/BounceLightSettings.cs): 24 capture texels per world
+unit and only the main light.
 
 ### Tap Positions
 
-The shader reads the [light flow](shaders.md#turning-with-the-light) once at **P**. Call that vector
-$\mathbf{F}$. It points toward the light. For tap $n$, counting from 1, `Reach` $R$ sets the step size
-and `TapStart` $a$ sets how many steps out we begin:
+The shader reads [light flow](shaders.md#turning-with-the-light) $\mathbf{F}$ once at **P**.
+For `Reach` $R$ and `TapStart` $a$, shadow tap $n$ (starting at 1) lands at:
 
 $$
 \Delta = \frac{R}{8}, \qquad
@@ -191,20 +165,16 @@ d_n = (a+n-1)\Delta, \qquad
 \mathbf{P}_n = \mathbf{P} + d_n\mathbf{F}.
 $$
 
-With the main light alone, $\mathbf{F}$ has length 1. At the defaults, $R=1.5$ and $a=1$, so each step
-is 0.1875 world units, or 4.5 capture texels. Tap 4 is halfway out and tap 8 lands at 1.5.
-**Mobile builds** take just the first five taps with the same step, ending at 0.9375.
+With unit flow, $R=1.5$ and $a=1$, each step spans 0.1875 world units (4.5 texels).
+Tap 8 reaches 1.5 units. **Mobile** stops at tap 5 (0.9375 units).
 
-Where a local light opposes the main light, the flow can shrink. That pulls all the centres closer to **P**.
-To find a tap in the texture, the shader divides its horizontal and vertical offsets by the capture's world
-width and height respectively. The same texture coordinates locate that point on every mip.
+Opposing lights shorten $\mathbf{F}$, pulling taps closer to **P**. Each tap keeps the same texture
+coordinates across all mip levels.
 
 ### Mip Level Selection
 
-Stand at **P** and draw two rays, each at angle $\theta$ to the direction of travel. At distance $d$,
-the strip between them is $2d\tan\theta$ wide. Double the distance and the strip doubles in width.
-Now look at the mipmaps: going up **one level** doubles the width of a texel. At a capture density
-of $\rho$ texels per world unit, the level that matches a strip of width $W$ is therefore
+A cone with half-angle $\theta$ has width $W=2d\tan\theta$ at distance $d$. Doubling the distance
+doubles the width, just as moving up one mip doubles the texel width. At $\rho$ texels per world unit:
 
 $$
 W = \frac{2^L}{\rho}
@@ -212,60 +182,42 @@ W = \frac{2^L}{\rho}
 L = \log_2(\rho W).
 $$
 
-The shader uses the tap number as a measure of distance. It starts with one capture texel at tap 1
-and uses a *spread* $p$ to control how fast the footprint grows. Before the mip chain runs out,
-the requested level and its corresponding width are
+The shader uses tap number $n$ and spread $p$ to request a mip level. Changing `Reach` or `TapStart`
+moves the taps without changing their levels.
 
 $$
 L_n = p\log_2 n, \qquad
 W_n = \frac{2^{L_n}}{\rho} = \frac{n^p}{\rho}.
 $$
 
-With `TapStart` at 1 and unit flow, $d_n=n\Delta$. For $p=1$, the width grows in direct proportion
-to distance: the straight sides of a cone, with $\tan\theta=1/(2\rho\Delta)$. That's the dashed line below.
-The default `MipSpread` of 0.7 makes the colour footprint widen more slowly. The default `ShadowMipSpread`
-of 1.33 makes the shadow flare out.
+With `TapStart` 1 and unit flow, $d_n=n\Delta$. At $p=1$ the cone has straight sides (dashed),
+with $\tan\theta=1/(2\rho\Delta)$. Bounce ($p=0.7$) widens more slowly; shadow ($p=1.33$) widens faster.
 
 ![At the same eight distances, shadow width grows to 0.66 world units and bounce width to 0.18. The corresponding requested mip levels reach 3.99 and 2.10.](images/cone-geometry.png)
 
-Read down a column: the bar is the width implied by the level plotted below it. For example, at tap 4,
-$\log_2 4=2$. The shadow requests level 2.66 and the bounce requests 1.40. The capture uses bilinear
-filtering: the sampler picks the nearest available mip (**3** and **1** here) and blends neighbouring
-texels within it. That's why taps 4, 5 and 6 in [Shadow Sampling](#shadow-sampling) all read mip 3. The shader takes just
-one sample per tap, so a thin object can still slip between taps.
+**Tap 4** requests level 2.66 for shadow and 1.40 for bounce. Bilinear filtering blends texels within
+the nearest available mip (**3** and **1**, respectively). Thin objects can still fall between taps.
 
 ### Light Accumulation and Compositing
 
-For the **shadow**, the shader averages coverage $A_n$ toward the light, using the [tap weights](#weights) $w_n$.
-It then scales the result by how much of **P** is open:
+**Shadow** is the [weighted](#weights) average of coverage $A_n$ toward the light, scaled by the
+uncovered fraction of **P**. Opaque sprites skip this step.
 
 $$
 S = \bigl(1-A(\mathbf{P})\bigr)\frac{\sum_n w_n A_n}{\sum_n w_n}.
 $$
 
-Inside an opaque sprite the shader can skip that march entirely. For the **bounce**, it averages RGB
-starting in the opposite direction: a balloon away from the light presents its lit side to **P**.
-It also looks a quarter turn, half a turn and three quarters of a turn from that first direction.
-`SecondaryBounceWeight` scales the weights of these other directions. Mobile builds keep the first
-direction and the first quarter turn.
+**Bounce** averages RGB in four directions, starting away from the light and turning $90^\circ$ each
+time. Mobile uses the first two directions.
 
-A second pass averages a $3 \times 3$ neighbourhood of the buffer to soften streaks between taps.
-The [overlay](../ShaderLibrary/BounceOverlay.cginc) multiplies the frame by a tint made from the shadow
-and the difference between the gathered colour and the local background. `ShadowStrength` and
-`BounceStrength` act here, after the march.
+A $3 \times 3$ blur softens streaks. The [overlay](../ShaderLibrary/BounceOverlay.cginc) combines
+shadow and bounce into a tint that multiplies the frame.
 
 ## Moving Camera
 
-The copy, the shadows and the light field each cover the view with a margin at least as wide as `Reach`
-(the field covers a rectangle of your own with `Tick(rect, ...)`). As the camera scrolls, the copy moves
-in multiples of 16 base texels. That's a whole number of texels at every level through mip 4, so the
-averages stay on the same patches of ground.
+The capture extends at least `Reach` beyond the view. It moves in multiples of 16 base texels,
+keeping mips 0–4 aligned with the world. [BounceLight2D](../Runtime/BounceLight2D.cs) caps both
+spreads at $4/3$ so tap 8 stays within mip 4: $(4/3)\log_2 8=4$.
 
-[BounceLight2D](../Runtime/BounceLight2D.cs) therefore limits both spreads to $4/3$ with a moving camera:
-even tap 8 requests at most $(4/3)\log_2 8=4$. Everything is read by its place in the world, so the light
-worked out from the previous copy still lines up after the camera has moved.
-
-Each step draws the field and the copy again at once, whatever their intervals. After a cut to somewhere the copy
-doesn't cover, the shadows and the bounce are left out for the one frame the new copy takes.
-
-The lighting system reads nothing back from the frame.
+Each camera step refreshes the capture and light field immediately. A cut outside the previous capture
+skips shadow and bounce for one frame.
