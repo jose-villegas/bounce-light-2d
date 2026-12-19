@@ -113,7 +113,7 @@ one sample per tap, so a thin object can still slip between taps.
 
 Each row changes one setting from the first row. The dots are the centres of the bounce taps, the squares
 show the widths implied by the requested levels, and darker fills mean more weight.
-[Watch the settings change on the board](#watch-the-settings-change).
+See [Tuning Parameters](#tuning-parameters) for animated examples.
 
 ![Halving Reach compresses the spacing. TapStart 2 shifts the row one step. MipSpread 1 widens later taps. Doubling capture density halves each width. Lower TapDecay fades distant taps in place.](images/cone-settings.png)
 
@@ -151,7 +151,7 @@ The [overlay](../ShaderLibrary/BounceOverlay.cginc) multiplies the frame by a ti
 and the difference between the gathered colour and the local background. `ShadowStrength` and
 `BounceStrength` act here, after the march.
 
-### Watch the settings change
+### Tuning Parameters
 
 Each loop varies one value on the [same patch of grass](images/bounce-on.jpg). Light comes from the
 upper left. Follow the shadow below and to the right of the blue balloon, then look at the colour on

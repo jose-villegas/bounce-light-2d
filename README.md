@@ -42,7 +42,7 @@ The copy of the scene the shadows come from also gives reflections. A Mirror Bal
 
 Four small textures, with nothing read back from the frame.
 [Follow a shadow through the mipmaps](Documentation~/how-it-works.md#following-one-shadow-through-the-mipmaps)
-or [watch each setting change on the board](Documentation~/how-it-works.md#watch-the-settings-change).
+or see [Tuning Parameters](Documentation~/how-it-works.md#tuning-parameters).
 
 ## Try it
 
