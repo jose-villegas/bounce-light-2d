@@ -38,7 +38,101 @@ and its RGB holds colour. The [gather shader](../ShaderLibrary/BounceGather.cgin
 sampling this copy at a series of points called *taps*. Other shaders can read the same copy as
 `_BL2D_SceneTex` for [reflections](shaders.md#reflections).
 
-### Following one shadow through the mipmaps
+### Tuning Parameters
+
+Each loop varies one value on the [same patch of grass](images/bounce-on.jpg). Light comes from the
+upper left. Follow the shadow below and to the right of the blue balloon, then look at the colour on
+the grass between the blue and purple balloons. For this close-up, `Reach` starts at 0.75 world units
+and `GatherDownscale` at 1. The overlay is stronger so the changes show up on the grass.
+
+The squares show one march in world units, drawn horizontally for comparison. Blue shows a bounce march,
+orange a shadow march. The two small pictures show the buffer before the overlay: white means more
+shadow, and RGB shows the gathered colour.
+
+[Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength)
+
+#### Spacing
+
+**`Reach`** — Watch the eight centres move apart. At short reach the shadow hugs the balloon and the
+colour still looks like a copy of it. At long reach the taps pick up more of the surrounding grass and
+other balloons.
+
+![Reach increases from 0.3 to 2.4 world units. The shadow extends across the grass as the tap spacing grows.](images/tune-Reach.webp)
+
+**`TapStart`** — At zero the first tap sits on **P**. Move it out and the other seven follow at the
+same spacing. Watch the dark patch move away from the balloon as the nearest taps pass over its edge.
+
+![TapStart moves from zero to three steps. All eight centres shift together.](images/tune-TapStart.webp)
+
+#### Spread
+
+**`MipSpread`** — Watch the colours meet in the small **Bounce** picture. Wider taps mix the colours
+over a larger area. The shadow stays fixed because it has its own spread here.
+
+![MipSpread increases from zero to 1.33. The blue squares widen and the balloon colours blend.](images/tune-MipSpread.webp)
+
+**`ShadowMipSpread`** — Follow the far edge of the shadow. The first tap always reads mip 0, while
+the farthest taps can reach mip 4. The loop starts just above zero because zero selects `MipSpread`.
+The squares grow smoothly, but the picture changes in steps as taps switch mip levels.
+
+![ShadowMipSpread increases from 0.01 to 1.33. The shadow softens and the bounce stays fixed.](images/tune-ShadowMipSpread.webp)
+
+#### Weights
+
+**`TapDecay`** — At 0.1 the first tap carries almost all the weight. At 1 every tap counts equally.
+Watch the distant shadow grow more visible as the shadow near the balloon loses some of its weight.
+
+![TapDecay increases from 0.1 to 1. The distant squares darken without moving or growing.](images/tune-TapDecay.webp)
+
+**`SecondaryBounceWeight`** — At zero the shader only looks down and right. That's why a balloon's
+colour appears up and left of it in the buffer. At 1 each of the four directions counts equally.
+
+![SecondaryBounceWeight increases from zero to one. Three more arms appear around the starting point and the colour spreads to both sides.](images/tune-SecondaryBounceWeight.webp)
+
+#### Resolution
+
+**`CaptureTexelsPerUnit`** — Watch the shadow resolve into separate edges as the capture gets finer.
+The taps still ask for the same mip levels, but each mip texel now covers less grass.
+
+![Capture density rises from 8 to 48 texels per unit. The footprints shrink and the shadow gains detail.](images/tune-CaptureTexelsPerUnit.webp)
+
+**`GatherDownscale`** — Each dot now represents a starting point **P** in one square world unit.
+At 2 there are half as many per axis as at 1. The soften pass still averages nine texels, so it
+smooths a larger patch of ground.
+
+![GatherDownscale steps from 1 to 4. The grid thins from 24 to 6 points per axis and both buffers soften.](images/tune-GatherDownscale.webp)
+
+#### Strength
+
+Watch the two small pictures stay still. **`ShadowStrength`** changes how far the grass shifts toward
+`ShadowTint` where a shadow falls.
+
+![ShadowStrength rises from zero to one. The grass darkens on the lower right of the balloons.](images/tune-ShadowStrength.webp)
+
+**`BounceStrength`** scales the difference from the background colour. Look for the blue cast on the
+grass above the blue balloon and the deeper purple on the balloon beside it.
+
+![BounceStrength rises from zero to two. The tints intensify while both buffer images stay the same.](images/tune-BounceStrength.webp)
+
+<details>
+<summary>How the pictures were made</summary>
+
+The Unity Editor runs the package's gather, soften and overlay passes on the
+[frame without the overlay](images/bounce-off.jpg). The capture uses the balloon silhouettes reconstructed
+from this crop, with a neutral background outside them. The crop spans 2.4 world units.
+
+To make the changes visible at this scale, the loops start from the package defaults with `Reach` at 0.75,
+`GatherDownscale` at 1, `ShadowStrength` at 1, a dark blue-grey `ShadowTint` and `BounceStrength` at 0.6.
+Each loop overrides only its named setting. [BalloonParty's light buffer](https://github.com/jose-villegas/BalloonParty/blob/main/Docs/gi-light-buffer.md)
+shows the game's own settings.
+
+From the package root, with Matplotlib, NumPy and Pillow installed, run `python Documentation~/plot_cones.py`
+for the plots or `python Documentation~/animate_cones.py "path/to/Unity"` for the loops. The latter runs
+the Unity 6 Editor in a temporary project and needs a graphics device.
+
+</details>
+
+### Shadow Sampling
 
 Start at **P** and walk to the right, toward the light. Each row below shows the **same strip of ground**
 at a different mip level, enlarged to line up with the others. White is covered, black is open. The numbered
@@ -150,100 +244,6 @@ A second pass averages a $3 \times 3$ neighbourhood of the buffer to soften stre
 The [overlay](../ShaderLibrary/BounceOverlay.cginc) multiplies the frame by a tint made from the shadow
 and the difference between the gathered colour and the local background. `ShadowStrength` and
 `BounceStrength` act here, after the march.
-
-### Tuning Parameters
-
-Each loop varies one value on the [same patch of grass](images/bounce-on.jpg). Light comes from the
-upper left. Follow the shadow below and to the right of the blue balloon, then look at the colour on
-the grass between the blue and purple balloons. For this close-up, `Reach` starts at 0.75 world units
-and `GatherDownscale` at 1. The overlay is stronger so the changes show up on the grass.
-
-The squares show one march in world units, drawn horizontally for comparison. Blue shows a bounce march,
-orange a shadow march. The two small pictures show the buffer before the overlay: white means more
-shadow, and RGB shows the gathered colour.
-
-[Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength)
-
-#### Spacing
-
-**`Reach`** — Watch the eight centres move apart. At short reach the shadow hugs the balloon and the
-colour still looks like a copy of it. At long reach the taps pick up more of the surrounding grass and
-other balloons.
-
-![Reach increases from 0.3 to 2.4 world units. The shadow extends across the grass as the tap spacing grows.](images/tune-Reach.webp)
-
-**`TapStart`** — At zero the first tap sits on **P**. Move it out and the other seven follow at the
-same spacing. Watch the dark patch move away from the balloon as the nearest taps pass over its edge.
-
-![TapStart moves from zero to three steps. All eight centres shift together.](images/tune-TapStart.webp)
-
-#### Spread
-
-**`MipSpread`** — Watch the colours meet in the small **Bounce** picture. Wider taps mix the colours
-over a larger area. The shadow stays fixed because it has its own spread here.
-
-![MipSpread increases from zero to 1.33. The blue squares widen and the balloon colours blend.](images/tune-MipSpread.webp)
-
-**`ShadowMipSpread`** — Follow the far edge of the shadow. The first tap always reads mip 0, while
-the farthest taps can reach mip 4. The loop starts just above zero because zero selects `MipSpread`.
-The squares grow smoothly, but the picture changes in steps as taps switch mip levels.
-
-![ShadowMipSpread increases from 0.01 to 1.33. The shadow softens and the bounce stays fixed.](images/tune-ShadowMipSpread.webp)
-
-#### Weights
-
-**`TapDecay`** — At 0.1 the first tap carries almost all the weight. At 1 every tap counts equally.
-Watch the distant shadow grow more visible as the shadow near the balloon loses some of its weight.
-
-![TapDecay increases from 0.1 to 1. The distant squares darken without moving or growing.](images/tune-TapDecay.webp)
-
-**`SecondaryBounceWeight`** — At zero the shader only looks down and right. That's why a balloon's
-colour appears up and left of it in the buffer. At 1 each of the four directions counts equally.
-
-![SecondaryBounceWeight increases from zero to one. Three more arms appear around the starting point and the colour spreads to both sides.](images/tune-SecondaryBounceWeight.webp)
-
-#### Resolution
-
-**`CaptureTexelsPerUnit`** — Watch the shadow resolve into separate edges as the capture gets finer.
-The taps still ask for the same mip levels, but each mip texel now covers less grass.
-
-![Capture density rises from 8 to 48 texels per unit. The footprints shrink and the shadow gains detail.](images/tune-CaptureTexelsPerUnit.webp)
-
-**`GatherDownscale`** — Each dot now represents a starting point **P** in one square world unit.
-At 2 there are half as many per axis as at 1. The soften pass still averages nine texels, so it
-smooths a larger patch of ground.
-
-![GatherDownscale steps from 1 to 4. The grid thins from 24 to 6 points per axis and both buffers soften.](images/tune-GatherDownscale.webp)
-
-#### Strength
-
-Watch the two small pictures stay still. **`ShadowStrength`** changes how far the grass shifts toward
-`ShadowTint` where a shadow falls.
-
-![ShadowStrength rises from zero to one. The grass darkens on the lower right of the balloons.](images/tune-ShadowStrength.webp)
-
-**`BounceStrength`** scales the difference from the background colour. Look for the blue cast on the
-grass above the blue balloon and the deeper purple on the balloon beside it.
-
-![BounceStrength rises from zero to two. The tints intensify while both buffer images stay the same.](images/tune-BounceStrength.webp)
-
-<details>
-<summary>How the pictures were made</summary>
-
-The Unity Editor runs the package's gather, soften and overlay passes on the
-[frame without the overlay](images/bounce-off.jpg). The capture uses the balloon silhouettes reconstructed
-from this crop, with a neutral background outside them. The crop spans 2.4 world units.
-
-To make the changes visible at this scale, the loops start from the package defaults with `Reach` at 0.75,
-`GatherDownscale` at 1, `ShadowStrength` at 1, a dark blue-grey `ShadowTint` and `BounceStrength` at 0.6.
-Each loop overrides only its named setting. [BalloonParty's light buffer](https://github.com/jose-villegas/BalloonParty/blob/main/Docs/gi-light-buffer.md)
-shows the game's own settings.
-
-From the package root, with Matplotlib, NumPy and Pillow installed, run `python Documentation~/plot_cones.py`
-for the plots or `python Documentation~/animate_cones.py "path/to/Unity"` for the loops. The latter runs
-the Unity 6 Editor in a temporary project and needs a graphics device.
-
-</details>
 
 ## Moving Camera
 

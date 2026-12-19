@@ -41,8 +41,8 @@ The copy of the scene the shadows come from also gives reflections. A Mirror Bal
 | <img src="Documentation~/images/how-field.jpg" width="180" alt="The light field texture"> | <img src="Documentation~/images/how-scene.jpg" width="180" alt="The scene capture"> | <img src="Documentation~/images/how-shadow.jpg" width="180" alt="The shadow"> | <img src="Documentation~/images/how-bounce.jpg" width="180" alt="The bounced colour"> |
 
 Four small textures, with nothing read back from the frame.
-[Follow a shadow through the mipmaps](Documentation~/how-it-works.md#following-one-shadow-through-the-mipmaps)
-or see [Tuning Parameters](Documentation~/how-it-works.md#tuning-parameters).
+See [Tuning Parameters](Documentation~/how-it-works.md#tuning-parameters) and
+[Shadow Sampling](Documentation~/how-it-works.md#shadow-sampling).
 
 ## Try it
 
