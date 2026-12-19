@@ -1,5 +1,17 @@
 # How it works
 
+## Contents
+
+- [The light field](#the-light-field)
+- [The bounce light](#the-bounce-light)
+  - [Tuning Parameters](#tuning-parameters)
+    - [Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength)
+  - [Shadow Sampling](#shadow-sampling)
+  - [Where the taps land](#where-the-taps-land)
+  - [Why the mip level grows logarithmically](#why-the-mip-level-grows-logarithmically)
+  - [From taps to the frame](#from-taps-to-the-frame)
+- [Moving Camera](#moving-camera)
+
 ## The light field
 
 | What you see | Brightness and direction | Colour |
