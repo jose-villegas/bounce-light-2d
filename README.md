@@ -51,7 +51,7 @@ See [Tuning Parameters](Documentation~/how-it-works.md#tuning-parameters) and
 Add it to `Packages/manifest.json`, then follow [Getting started](Documentation~/getting-started.md):
 
 ```json
-"com.baiyuandian.bouncelight2d": "https://github.com/jose-villegas/bounce-light-2d.git#v0.2.1"
+"com.baiyuandian.bouncelight2d": "https://github.com/jose-villegas/bounce-light-2d.git#v0.3.0"
 ```
 
 Your sprites take the light in their shader, with one include and one line:

@@ -29,6 +29,7 @@ namespace Baiyuandian.BounceLight.Tests
         private Color _color;
         private float _intensity;
         private float _fieldOn;
+        private RenderTexture _previousTarget;
         private Material _gather;
         private Material _overlay;
         private RenderTexture _scene;
@@ -40,6 +41,7 @@ namespace Baiyuandian.BounceLight.Tests
         public void SetUp()
         {
             Assume.That(LightPictures.CanDraw, "needs a graphics device");
+            _previousTarget = RenderTexture.active;
             _direction = Shader.GetGlobalVector(DirectionId);
             _color = Shader.GetGlobalColor(ColorId);
             _intensity = Shader.GetGlobalFloat(IntensityId);
@@ -64,6 +66,7 @@ namespace Baiyuandian.BounceLight.Tests
         [TearDown]
         public void TearDown()
         {
+            RenderTexture.active = _previousTarget;
             Shader.SetGlobalVector(DirectionId, _direction);
             Shader.SetGlobalColor(ColorId, _color);
             Shader.SetGlobalFloat(IntensityId, _intensity);
@@ -88,6 +91,31 @@ namespace Baiyuandian.BounceLight.Tests
 
             Assert.That(Light(0.3f, 0.5f).a, Is.GreaterThan(0.3f), "left of it, the light now from the right");
             Assert.That(Light(0.5f, 0.3f).a, Is.LessThan(0.02f), "below it");
+        }
+
+        [Test]
+        public void BetweenOpposingLamps_TheMainShadowContinuesAcrossTheJoin()
+        {
+            // The lamps face each other just below the block. The brightness slope flips across their
+            // centre line, but both sides of that line should still see the block toward the main light.
+            var settings = ScriptableObject.CreateInstance<BounceLightSettings>();
+            try
+            {
+                using var field = new LightField(settings);
+                field.RegisterLight(new FieldLight(new Vector3(-1f, -0.75f), 3f, 2f));
+                field.RegisterLight(new FieldLight(new Vector3(1f, -0.75f), 3f, 2f));
+                field.Tick(new Rect(-2f, -2f, ViewHeight, ViewHeight), 1f, 1f);
+                Gather(Color.red);
+
+                var halfTexel = 0.5f / Size;
+                var join = 0.5f - 0.75f / ViewHeight;
+                Assert.That(Light(0.5f, join - halfTexel).a, Is.GreaterThan(0.3f));
+                Assert.That(Light(0.5f, join + halfTexel).a, Is.GreaterThan(0.3f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(settings);
+            }
         }
 
         [Test]

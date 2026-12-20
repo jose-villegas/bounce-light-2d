@@ -44,17 +44,21 @@ namespace Baiyuandian.BounceLight
         [SerializeField] [Range(1f, 6f)] private float _accumulationCeiling = 3f;
 
         [Header("Field — Direction")]
-        [Tooltip("How strongly a light's local brightness bends the field direction toward it " +
-                 "(weight = saturate(localR * this)). Higher = direction snaps to a local light sooner. " +
-                 "A light's falloff shape is a per-light property, not here.")]
+        [Tooltip("How strongly local brightness pulls the field direction toward the lights (weight = saturate(localR * this)).")]
         [SerializeField] [Range(0.1f, 5f)] private float _directionResponse = 1f;
+
+        [Tooltip("Blend the directions to nearby lights by how much light each adds. Softens turns at light centres " +
+                 "and overlaps. Where directions cancel, the main light takes over. Turn off to use FieldGradient " +
+                 "and the direction of increasing brightness as in 0.2.")]
+        [SerializeField] private bool _weightedDirections = true;
 
         [Header("Field — Shaders")]
         [Tooltip("The shaders that draw the field. Assigned here so a build keeps them: it leaves out a hidden shader that " +
                  "is only found by name.")]
         [SerializeField] private Shader _accumulateShader;
 
-        [Tooltip("The field's second shader: works out the directions from the brightness the first one drew.")]
+        [Tooltip("Works out directions from brightness when Weighted Directions is off or the accumulate shader " +
+                 "doesn't support it.")]
         [SerializeField] private Shader _gradientShader;
 
         [Header("Scene Capture")]
@@ -176,6 +180,13 @@ namespace Baiyuandian.BounceLight
         {
             get => _directionResponse;
             set => _directionResponse = value;
+        }
+
+        /// <summary>Blend directions to the lights as the field is drawn. Off uses the brightness gradient.</summary>
+        public bool WeightedDirections
+        {
+            get => _weightedDirections;
+            set => _weightedDirections = value;
         }
 
         public Shader AccumulateShader

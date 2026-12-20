@@ -44,7 +44,7 @@ It falls everywhere. Call it once, and again whenever it changes: changing it ne
 
 | | Drawn |
 |---|---|
-| **Light field** | Only after a light was turned on or off or has changed, or the camera has moved a step, about two-thirds of a unit at the default density, which draws it at once. A change smaller than half a texel is skipped. It runs on unscaled time, so lights still move while the game is paused |
+| **Light field** | When a light changes, is turned on or off, or `WeightedDirections` or `DirectionResponse` changes. Moves smaller than half a texel are skipped. A camera step (about two-thirds of a unit at the default density) draws it at once. It runs on unscaled time, so lights still move while the game is paused |
 | **Scene capture and bounce light** | On a timer of their own |
 
 Intervals are written as "every Nth frame at 60 frames a second" and counted in seconds, so a 120 Hz screen costs no

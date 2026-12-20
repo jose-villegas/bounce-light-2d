@@ -80,6 +80,85 @@ namespace Baiyuandian.BounceLight.Tests
         }
 
         [Test]
+        public void OpposingLights_StayBrightButLoseTheirPullAtTheJoin()
+        {
+            _settings.TexelsPerUnit = 32;
+            _field.RegisterLight(new FieldLight(new Vector3(-1f, 0f), 3f, 2f));
+            _field.RegisterLight(new FieldLight(new Vector3(1f, 0f), 3f, 2f));
+            Tick();
+
+            // The brightness slope changes sign between these two texels. Neither should pull hard.
+            var halfTexel = 0.5f / _settings.TexelsPerUnit;
+            foreach (var y in new[] { -halfTexel, halfTexel })
+            {
+                var middle = Field(new Vector2(0f, y));
+                Assert.That(middle.r, Is.GreaterThan(1f));
+                Assert.That(middle.g, Is.EqualTo(0.5f).Within(0.03f));
+                Assert.That(middle.b, Is.EqualTo(0.5f).Within(0.03f));
+            }
+
+            Assert.That(Field(new Vector2(-0.5f, 0f)).g, Is.LessThan(0.4f));
+        }
+
+        [Test]
+        public void OpposingLights_PullInProportionToTheirBrightness()
+        {
+            // The centre of an odd-sized field is a texel centre, equidistant from both lights.
+            _view = new Vector2(5f, 9f);
+            _settings.TexelsPerUnit = 15;
+            _field.RegisterLight(new FieldLight(new Vector3(-1f, 0f), 3f, 1f));
+            _field.RegisterLight(new FieldLight(new Vector3(1f, 0f), 3f, 3f));
+            Tick();
+
+            var middle = Field(Vector2.zero);
+            var projected = 1f / Mathf.Sqrt(1f + Mathf.Pow(0.15f * 3f, 2f));
+            Assert.That(middle.g * 2f - 1f, Is.EqualTo(0.5f * projected).Within(0.01f));
+            Assert.That(middle.b, Is.EqualTo(0.5f).Within(0.005f));
+        }
+
+        [Test]
+        public void WeightedDirections_SoftensABeamAxis_AndLeavesBrightnessColourAndTagAlone()
+        {
+            _settings.TexelsPerUnit = 32;
+            _field.RegisterLight(FieldLight.Segment(new Vector3(-1f, 0f), new Vector3(1f, 0f),
+                2f, 2f, new LightTint(Color.blue, BlueTag)));
+            Tick();
+            var weighted = Field(Vector2.zero);
+            var colour = Colour(Vector2.zero);
+            Assert.That(weighted.b, Is.EqualTo(0.5f).Within(0.04f));
+            Assert.That(Field(new Vector2(0f, 0.6f)).b, Is.LessThan(0.2f));
+
+            _settings.WeightedDirections = false;
+            Tick();
+            var gradient = Field(Vector2.zero);
+            Assert.That(gradient.b, Is.LessThan(0.1f));
+            Assert.That(gradient.r, Is.EqualTo(weighted.r).Within(0.002f));
+            Assert.That(gradient.a, Is.EqualTo(weighted.a));
+            Assert.That(Colour(Vector2.zero), Is.EqualTo(colour));
+
+            _settings.WeightedDirections = true;
+            Tick();
+            Assert.That(Field(Vector2.zero).b, Is.EqualTo(weighted.b).Within(0.002f));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ChangingDirectionResponse_RedrawsAStillLight(bool weighted)
+        {
+            _settings.WeightedDirections = weighted;
+            _field.RegisterLight(new FieldLight(new Vector3(0.5f, 0f)));
+            Tick();
+            var before = Field(Vector2.zero);
+            Assert.That(before.g, Is.GreaterThan(0.7f));
+
+            _settings.DirectionResponse = 0.5f;
+            Tick();
+            var after = Field(Vector2.zero);
+            Assert.That(after.g - 0.5f, Is.EqualTo((before.g - 0.5f) * 0.5f).Within(0.005f));
+            Assert.That(after.r, Is.EqualTo(before.r));
+        }
+
+        [Test]
         public void ABeam_LightsItsWholeLength()
         {
             _field.RegisterLight(FieldLight.Segment(new Vector3(-2f, 1f), new Vector3(2f, 1f), 0.75f, 1f));
@@ -272,7 +351,10 @@ namespace Baiyuandian.BounceLight.Tests
             _field.ClearLights();
             Tick();
 
-            Assert.That(Field(Vector2.zero).r, Is.EqualTo(0f).Within(1e-3f));
+            var empty = Field(Vector2.zero);
+            Assert.That(empty.r, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(empty.g, Is.EqualTo(0.5f).Within(0.003f));
+            Assert.That(empty.b, Is.EqualTo(0.5f).Within(0.003f));
             Assert.DoesNotThrow(registration.Dispose);
         }
 

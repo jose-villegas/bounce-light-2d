@@ -329,6 +329,11 @@ namespace Baiyuandian.BounceLight
                 return;
             }
 
+            if (RenderTexture.active == target)
+            {
+                RenderTexture.active = null;
+            }
+
             target.Release();
             CoreUtils.Destroy(target);
             target = null;

@@ -1,9 +1,9 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Baiyuandian.BounceLight
 {
-    /// <summary>Holds the light field's GPU resources (two ping-pong RTs, the smaller colour map, and the
-    /// accumulate/gradient materials) and the blit-and-swap, separate from
+    /// <summary>Holds the field, its colour map and the optional gradient pass's input, separate from
     /// <see cref="LightField"/>'s per-tick logic.</summary>
     internal class LightFieldTextures
     {
@@ -13,25 +13,23 @@ namespace Baiyuandian.BounceLight
         private static readonly int GlobalFieldTexId = Shader.PropertyToID("_BL2D_FieldTex");
         private static readonly int GlobalColorTexId = Shader.PropertyToID("_BL2D_FieldColorTex");
         private static readonly int TexelSizeId = Shader.PropertyToID("_FieldTexelSize");
+        private static readonly int DirectionResponseId = Shader.PropertyToID("_DirectionResponse");
 
-        private RenderTexture _fieldA;
-        private RenderTexture _fieldB;
+        private RenderTexture _field;
+        private RenderTexture _gradientInput;
         private RenderTexture _color;
-        private bool _readFromA = true;
+        private LocalKeyword _weightedDirections;
         private Material _accumulateMaterial;
         private Material _gradientMaterial;
 
-        public RenderTexture FieldTexture => _readFromA ? _fieldA : _fieldB;
+        public RenderTexture FieldTexture => _field;
 
         /// <summary>What colour the local light is at each point: the coloured lights' blended colour times alpha,
         /// alpha the share of the local light that has a colour of its own. Bound globally as <c>_BL2D_FieldColorTex</c>.</summary>
         public RenderTexture ColorTexture => _color;
         public Material AccumulateMaterial => _accumulateMaterial;
-        public Material GradientMaterial => _gradientMaterial;
         public bool IsReady =>
-            _fieldA != null && _accumulateMaterial != null && _gradientMaterial != null;
-
-        private RenderTexture FieldWrite => _readFromA ? _fieldB : _fieldA;
+            _field != null && _accumulateMaterial != null && _gradientMaterial != null;
 
         public void Initialize(
             int width, int height, int colorDownscale, Shader accumulate, Shader gradient)
@@ -41,20 +39,22 @@ namespace Baiyuandian.BounceLight
             // stripped on device — see the settings' Shaders tooltip).
             _accumulateMaterial = LoadMaterial(accumulate, "Hidden/BounceLight2D/FieldAccumulate");
             _gradientMaterial = LoadMaterial(gradient, "Hidden/BounceLight2D/FieldGradient");
+            if (_accumulateMaterial != null)
+            {
+                _weightedDirections = _accumulateMaterial.shader.keywordSpace.FindKeyword("BL2D_WEIGHTED_DIRECTIONS");
+            }
+
             Resize(width, height, colorDownscale);
         }
 
         /// <summary>Starts the field over at another size, at rest until the next render fills it.</summary>
         public void Resize(int width, int height, int colorDownscale)
         {
-            ReleaseRT(ref _fieldA);
-            ReleaseRT(ref _fieldB);
+            ReleaseRT(ref _field);
+            ReleaseRT(ref _gradientInput);
             ReleaseRT(ref _color);
-            _fieldA = CreateRT(width, height, FieldFormat);
-            _fieldB = CreateRT(width, height, FieldFormat);
-            ClearToRest(_fieldA);
-            ClearToRest(_fieldB);
-            _readFromA = true;
+            _field = CreateRT(width, height, FieldFormat);
+            ClearToRest(_field);
 
             // Colours and shares, all within 0..1, read through a bilinear filter: 8 bits are enough, and a
             // colour changes slowly enough across a light that it needs fewer texels than its brightness.
@@ -73,34 +73,42 @@ namespace Baiyuandian.BounceLight
             PushGlobalTexture();
         }
 
-        /// <summary>Recomputes GB from grad(R). No per-tick uniforms (texel size is fixed at
-        /// init, blend thresholds default in the shader).</summary>
-        public void Gradient()
+        /// <summary>Draw the field and the smaller colour map from the same batch of lights.</summary>
+        public void Draw(bool weightedDirections, float response)
         {
-            BlitAndSwap(_gradientMaterial);
-        }
+            // Older custom accumulate shaders leave GB neutral and need the gradient pass.
+            if (_weightedDirections.isValid)
+            {
+                _accumulateMaterial.SetKeyword(_weightedDirections, weightedDirections);
+            }
 
-        // The pass is named: Blit with none draws every pass of the material into the target, and the
-        // accumulate material's second pass is the colour map's.
-        public void BlitAndSwap(Material material)
-        {
-            Graphics.Blit(FieldTexture, FieldWrite, material, FieldPass);
-            _readFromA = !_readFromA;
-            PushGlobalTexture();
-        }
+            if (weightedDirections && _weightedDirections.isValid)
+            {
+                _accumulateMaterial.SetFloat(DirectionResponseId, response);
+                Graphics.Blit(null, _field, _accumulateMaterial, FieldPass);
+            }
+            else
+            {
+                if (_gradientInput == null)
+                {
+                    _gradientInput = CreateRT(_field.width, _field.height, _field.format);
+                }
 
-        /// <summary>Renders the colour map from the lights the accumulate material was just given.</summary>
-        public void BlitColor()
-        {
+                _gradientMaterial.SetFloat(DirectionResponseId, response);
+                Graphics.Blit(_field, _gradientInput, _accumulateMaterial, FieldPass);
+                Graphics.Blit(_gradientInput, _field, _gradientMaterial, FieldPass);
+            }
+
             Graphics.Blit(null, _color, _accumulateMaterial, ColorPass);
+            PushGlobalTexture();
         }
 
         public void Dispose()
         {
             // A shader that still samples the map after this (the Editor's scene view) reads no colour.
             Shader.SetGlobalTexture(GlobalColorTexId, Texture2D.blackTexture);
-            ReleaseRT(ref _fieldA);
-            ReleaseRT(ref _fieldB);
+            ReleaseRT(ref _field);
+            ReleaseRT(ref _gradientInput);
             ReleaseRT(ref _color);
             DestroyMaterial(ref _accumulateMaterial);
             DestroyMaterial(ref _gradientMaterial);
@@ -169,6 +177,12 @@ namespace Baiyuandian.BounceLight
         {
             if (rt != null)
             {
+                // Blit can leave the last pass bound when the field is resized or disposed.
+                if (RenderTexture.active == rt)
+                {
+                    RenderTexture.active = null;
+                }
+
                 rt.Release();
                 Release(rt);
                 rt = null;

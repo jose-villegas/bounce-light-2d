@@ -8,8 +8,8 @@ namespace Baiyuandian.BounceLight
     ///     Draws the light field: a small texture over the part of the world in view that holds what the lights turned
     ///     on add to the main one (R = how much light, GB = which way it comes from, A = the strongest tagged light's
     ///     tag), with a smaller one for their colours. The main light isn't in it (see <see cref="AmbientLight" />);
-    ///     the shaders put the two together. A render is two passes: <b>accumulate</b> writes every light's cone into
-    ///     R and A, then <b>gradient</b> works the direction out of R into GB.
+    ///     the shaders put the two together. Accumulate blends directions as it draws the lights. With Weighted
+    ///     Directions off, a separate gradient pass works the direction out of R into GB.
     ///
     ///     Lights are STATE, not events: a caller <see cref="RegisterLight"/>s a <see cref="FieldLight"/> to
     ///     turn it on and disposes the registration to turn it off. It re-renders only when a light
@@ -33,7 +33,6 @@ namespace Baiyuandian.BounceLight
         private static readonly int TexelSizeId = Shader.PropertyToID("_BL2D_FieldTexel");
         private static readonly int FieldOnId = Shader.PropertyToID("_BL2D_FieldOn");
         private static readonly int MaxBoostId = Shader.PropertyToID("_MaxBoost");
-        private static readonly int DirectionResponseId = Shader.PropertyToID("_DirectionResponse");
         private static readonly int StampAspectId = Shader.PropertyToID("_StampAspect");
         private static readonly int StampCountId = Shader.PropertyToID("_StampCount");
         private static readonly int StampCentersId = Shader.PropertyToID("_StampCenters");
@@ -80,6 +79,8 @@ namespace Baiyuandian.BounceLight
         // -1 forces the first comparison in Tick to fail, so nothing can skip before a real render has
         // ever populated the _rendered* arrays.
         private int _renderedCount = -1;
+        private bool _renderedWeightedDirections;
+        private float _renderedDirectionResponse;
 
         public RenderTexture FieldTexture => _resources.FieldTexture;
 
@@ -188,7 +189,15 @@ namespace Baiyuandian.BounceLight
             var interval = RenderInterval();
             _renderAccumulator = Mathf.Min(_renderAccumulator + unscaledDeltaTime, interval);
 
-            if (!_resources.IsReady || (_fieldOn && (_renderAccumulator < interval || !HasChanged())))
+            if (!_resources.IsReady || (_fieldOn && _renderAccumulator < interval))
+            {
+                return;
+            }
+
+            // Both settings affect GB even when every light in the batch stays put.
+            var directionsChanged = _renderedWeightedDirections != _settings.WeightedDirections ||
+                                    !_renderedDirectionResponse.Equals(_settings.DirectionResponse);
+            if (_fieldOn && !directionsChanged && !HasChanged())
             {
                 return;
             }
@@ -199,15 +208,16 @@ namespace Baiyuandian.BounceLight
             // tail, an equal-within-a-texel rewrite) — skip the pipeline until something changes again. Don't touch
             // the accumulator here — an absorbed write isn't a render, so a real change arriving next tick
             // should still be judged against the same cadence boundary, not one this skip already spent.
-            if (count == _renderedCount && BatchUnchanged(count))
+            if (!directionsChanged && count == _renderedCount && BatchUnchanged(count))
             {
                 MarkDrawn();
                 return;
             }
 
-            RunAccumulate(count);
-            PushGradientParams();
-            _resources.Gradient();
+            PushBatch(count);
+            _resources.Draw(_settings.WeightedDirections, _settings.DirectionResponse);
+            _renderedWeightedDirections = _settings.WeightedDirections;
+            _renderedDirectionResponse = _settings.DirectionResponse;
             MarkDrawn();
 
             // Subtract, don't reset: a render can fire below the interval (the ungated bootstrap render),
@@ -364,7 +374,7 @@ namespace Baiyuandian.BounceLight
             return true;
         }
 
-        private void RunAccumulate(int count)
+        private void PushBatch(int count)
         {
             var material = _resources.AccumulateMaterial;
             material.SetInt(StampCountId, count);
@@ -381,16 +391,6 @@ namespace Baiyuandian.BounceLight
                 material.SetFloat(MaxBoostId, _settings.AccumulationCeiling);
                 material.SetFloat(StampAspectId, _stampAspect);
             }
-
-            _resources.BlitAndSwap(material);
-            _resources.BlitColor();
-        }
-
-        // How strongly local brightness bends the direction toward a light (see the gradient shader);
-        // pushed each render so it's live-tunable.
-        private void PushGradientParams()
-        {
-            _resources.GradientMaterial.SetFloat(DirectionResponseId, _settings.DirectionResponse);
         }
 
         private void WarnOverflowOnce()

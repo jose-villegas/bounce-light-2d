@@ -4,7 +4,7 @@ Shader "Hidden/BounceLight2D/FieldAccumulate"
     //
     // Pass 0, the field: starts from a hardcoded rest state (R=0, GB=0.5, A=0) and ADDS every registered
     // light's magnitude into R, and puts in A the tag of the tagged light that contributes most at
-    // each texel. GB outputs the neutral direction constant (0.5) — the gradient pass recomputes it from R afterwards.
+    // each texel. GB is the weighted direction to the lights, or neutral for the optional gradient pass.
     //
     // Pass 1, the colour map (a smaller target): what colour the local light is at each texel. Every
     // light with a colour of its own adds it by how much light it adds there, over all the light there, so RGB
@@ -71,7 +71,7 @@ Shader "Hidden/BounceLight2D/FieldAccumulate"
         }
 
         // How much of its own peak light s gives at uv: 1 on its axis, 0 at its radius.
-        float StampFalloff(int s, float2 uv)
+        float StampFalloff(int s, float2 uv, out float2 toAxis, out float radius)
         {
             float2 a = _StampCenters[s].xy;   // segment start (UV)
             float2 b = _StampCenters[s].zw;   // segment end (UV); == a for a point light
@@ -84,16 +84,15 @@ Shader "Hidden/BounceLight2D/FieldAccumulate"
             pa.y *= _StampAspect;
             ba.y *= _StampAspect;
             float h = saturate(dot(pa, ba) / max(dot(ba, ba), 1e-8));
-            float dist = length(pa - ba * h);
+            toAxis = ba * h - pa;
+            float dist = length(toAxis);
 
             // The half-width tapers along the axis (h = 0 at the start, 1 at the end) — a cone
-            // beam. Equal radii lerp to the same value, so uniform capsules are untouched. The
-            // gradient pass derives GB from R, so the taper shapes the direction field too.
-            float radius = lerp(_StampRadii[s], _StampEndRadii[s], h);
+            // beam. Use the same local width for the falloff and the direction.
+            radius = lerp(_StampRadii[s], _StampEndRadii[s], h);
 
             // Smooth radial falloff, peak on the axis → 0 at the radius, shaped by the light's own
-            // falloff exponent (1 = linear, higher = more concentrated). No plateau, so R (and the
-            // direction the gradient pass derives from it) varies continuously.
+            // falloff exponent (1 = linear, higher = more concentrated).
             float t = saturate(1.0 - dist / max(radius, 1e-4));
             return pow(t, _StampFalloffs[s]);
         }
@@ -104,6 +103,9 @@ Shader "Hidden/BounceLight2D/FieldAccumulate"
             CGPROGRAM
             #pragma vertex   vert
             #pragma fragment frag
+            #pragma multi_compile_local _ BL2D_WEIGHTED_DIRECTIONS
+
+            float _DirectionResponse;
 
             float4 frag(v2f i) : SV_Target
             {
@@ -116,12 +118,22 @@ Shader "Hidden/BounceLight2D/FieldAccumulate"
 
                 float summedBoost = 0.0;
                 float bestContribution = 0.0;
+                float2 directionSum = 0.0;
 
                 for (int s = 0; s < _StampCount; s++)
                 {
-                    float falloff = StampFalloff(s, uv);
+                    float2 toAxis;
+                    float radius;
+                    float falloff = StampFalloff(s, uv, toAxis, radius);
                     float contribution = falloff * _StampMagnitudes[s];
                     summedBoost += contribution;
+
+                    #ifdef BL2D_WEIGHTED_DIRECTIONS
+                        // Treat the light as slightly above the plane. Its projected direction goes smoothly
+                        // through zero at a point or along a beam's axis, even at full brightness.
+                        float height = max(0.15 * radius, 1e-6);
+                        directionSum += contribution * toAxis * rsqrt(dot(toAxis, toAxis) + height * height);
+                    #endif
 
                     float tag = _StampTags[s];
                     if (tag > 0.001 && contribution > bestContribution && falloff > TAG_MIN_FALLOFF)
@@ -136,7 +148,13 @@ Shader "Hidden/BounceLight2D/FieldAccumulate"
                 // summedBoost = 0 this is exactly 0, leaving rRest untouched (the count-0 identity).
                 float boost = _MaxBoost * (1.0 - exp(-summedBoost / _MaxBoost));
 
-                return float4(rRest + boost, 0.5, 0.5, bestTag);
+                float2 gb = 0.5;
+                #ifdef BL2D_WEIGHTED_DIRECTIONS
+                    // Opposing lights shorten the vector. A unit-length result here would bring the seam back.
+                    float weight = saturate(boost * _DirectionResponse);
+                    gb += directionSum * (0.5 * weight / max(summedBoost, 1e-6));
+                #endif
+                return float4(rRest + boost, gb, bestTag);
             }
             ENDCG
         }
@@ -157,7 +175,9 @@ Shader "Hidden/BounceLight2D/FieldAccumulate"
 
                 for (int s = 0; s < _StampCount; s++)
                 {
-                    float contribution = StampFalloff(s, uv) * _StampMagnitudes[s];
+                    float2 toAxis;
+                    float radius;
+                    float contribution = StampFalloff(s, uv, toAxis, radius) * _StampMagnitudes[s];
                     all += contribution;
 
                     colour += _StampColors[s].rgb * _StampColors[s].a * contribution;

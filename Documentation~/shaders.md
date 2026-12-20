@@ -16,16 +16,18 @@ Don't put the `_BL2D_` uniforms in a `Properties` block: a material's own value 
 
 <img src="images/turning.webp" width="360">
 
-Highlights and drop shadows that turn or slide with the light should use the **flow**, not the direction:
+For highlights and drop shadows that turn or slide with the light, use the **flow**:
 
 ```hlsl
 float2 flow = BL2D_FlowAtLOD(worldPosition, receiverRadius);
 ```
 
-Where a light passes straight over a sprite, the direction flips from one texel to the next and a highlight would snap
-round by 180 degrees. The flow's length says how sure it is, and shrinks to nothing there, so the highlight fades
-through the middle. The receiver radius averages the light over a small disc, so a light crossing a sprite turns it
-gradually.
+A unit direction can flip by 180 degrees where lights oppose each other. The flow shrinks as the directions
+cancel, so a highlight can fade through the turn. Use it directly, keeping its length. A positive receiver
+radius averages the light over a small disc around the sprite.
+
+For long shadows from distant objects such as clouds, offset the whole shape by `BL2D_MainDirection()`
+times the distance. Turning a long offset at every pixel can fold the shape where local lights meet.
 
 ## What a shader can ask
 

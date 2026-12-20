@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- **Weighted Directions** is on by default, including for existing settings. It softens turns at light
+  centres and between overlapping lights. Brightness, colour, tags and the shader functions are unchanged.
+- The field now draws directions in the same pass as brightness. Turn **Weighted Directions** off to restore
+  the gradient pass from 0.2.1. Custom accumulate shaders without the new keyword keep using that pass.
+- Changing `DirectionResponse` redraws the field even when the lights stand still.
+- Resizing or disposing the field and the bounce light releases the active render target safely.
+
 ## 0.2.1
 
 - Under a sprite, the bounce is measured against the background as the lights there would show it, so a pale sprite

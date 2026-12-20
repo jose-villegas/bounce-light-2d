@@ -25,14 +25,23 @@ Two textures let a shader read all local lights in one or two samples. The main 
 | Channel | Meaning | No local light |
 |---|---|---|
 | **R** | Combined local brightness with a soft ceiling | 0 |
-| **G, B** | Weighted direction of increasing brightness, encoded as $(\mathbf{v}+1)/2$ | 0.5 |
+| **G, B** | Local light direction and weight, encoded as $(\mathbf{v}+1)/2$ | 0.5 |
 | **A** | Strongest tagged light above 20% of its peak, encoded as $(\mathrm{tag}+1)/16$. Read at the texel centre to avoid blending tags. | 0 |
 
 `_BL2D_FieldColorTex` stores the brightness-weighted colour, premultiplied by the fraction of local light
 with its own colour.
 
-The first pass sums lights with falloff $\max(0,1-d/r)^f$, where $d$ is distance from the light's axis,
-$r$ is the local radius and $f$ is `FalloffPower`. The second derives direction from the brightness gradient.
+The field sums lights with falloff $\max(0,1-d/r)^f$, where $d$ is distance from the light's axis,
+$r$ is the local radius and $f$ is `FalloffPower`.
+
+**Weighted Directions** blends the directions to those lights in the same pass, weighted by how much
+brightness each contributes. It treats each light as hovering 15% of its radius above the plane. The
+projected direction shortens smoothly at the centre of a point light or across a beam's axis. Opposing
+lights can cancel even where the field stays bright. The main light fills the remaining weight.
+
+`DirectionResponse` scales the local pull. Turn **Weighted Directions** off to use the previous
+brightness gradient pass, which also pulls toward the wider end of a tapered beam. The shadow gather
+follows one combined direction per pixel in either mode.
 
 ## The bounce light
 
@@ -168,8 +177,9 @@ $$
 With unit flow, $R=1.5$ and $a=1$, each step spans 0.1875 world units (4.5 texels).
 Tap 8 reaches 1.5 units. **Mobile** stops at tap 5 (0.9375 units).
 
-Opposing lights shorten $\mathbf{F}$, pulling taps closer to **P**. Each tap keeps the same texture
-coordinates across all mip levels.
+Where local lights balance, $\mathbf{F}$ follows the main light. Where the local pull opposes the main
+light, $\mathbf{F}$ can shorten, pulling taps closer to **P**. Each tap keeps the same texture coordinates
+across all mip levels.
 
 ### Mip Level Selection
 
