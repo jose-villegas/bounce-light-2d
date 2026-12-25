@@ -5,7 +5,7 @@
 - [The light field](#the-light-field)
 - [The bounce light](#the-bounce-light)
   - [Tuning Parameters](#tuning-parameters)
-    - [Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength)
+    - [Spacing](#spacing) · [Spread](#spread) · [Weights](#weights) · [Resolution](#resolution) · [Strength](#strength) · [Local Lights](#local-lights)
   - [Shadow Sampling](#shadow-sampling)
   - [Tap Positions](#tap-positions)
   - [Mip Level Selection](#mip-level-selection)
@@ -16,7 +16,7 @@
 
 | Frame | Brightness and direction | Colour |
 |---|---|---|
-| <img src="images/how-frame.jpg" width="240"> | <img src="images/how-field.jpg" width="240"> | <img src="images/how-colour.jpg" width="240"> |
+| <img src="images/how-frame.webp" width="240"> | <img src="images/how-field.webp" width="240"> | <img src="images/how-colour.webp" width="240"> |
 
 Two textures let a shader read all local lights in one or two samples. The main light is separate.
 
@@ -47,7 +47,7 @@ follows one combined direction per pixel in either mode.
 
 | Scene capture | Sprite coverage | Shadow | Bounced colour |
 |---|---|---|---|
-| <img src="images/how-scene.jpg" width="180"> | <img src="images/how-cover.jpg" width="180"> | <img src="images/how-shadow.jpg" width="180"> | <img src="images/how-bounce.jpg" width="180"> |
+| <img src="images/how-scene.webp" width="180"> | <img src="images/how-cover.jpg" width="180"> | <img src="images/how-shadow.webp" width="180"> | <img src="images/how-bounce.webp" width="180"> |
 
 [SceneCapture](../Runtime/SceneCapture.cs) draws a small copy of the scene into `_BL2D_SceneTex`, also
 used for [reflections](shaders.md#reflections). At each point **P**, the [gather shader](../ShaderLibrary/BounceGather.cginc)
@@ -131,6 +131,13 @@ Both strengths affect only the final overlay.
 
 ![BounceStrength rises from zero to two. The tints intensify while both buffer images stay the same.](images/tune-BounceStrength.webp)
 
+#### Local Lights
+
+Here the settings stay fixed and two local lights circle the board at night. At **P** the shadow taps
+swing toward the stronger pull. Shadows fall away from each light, and the bounce picks up its colour.
+
+![An orange and a blue light circle five balloons. The shadow taps, balloon highlights, shadows and bounced colour turn with them.](images/tune-LocalLights.webp)
+
 <details>
 <summary>Regenerating the plots and animations</summary>
 
@@ -139,7 +146,7 @@ silhouettes reconstructed from the 2.4-unit crop against a neutral background.
 
 For visibility, the loops use `Reach` 0.75, `GatherDownscale` 1, `ShadowStrength` 1, a dark blue-grey
 `ShadowTint` and `BounceStrength` 0.6. See [BalloonParty](https://github.com/jose-villegas/BalloonParty/blob/main/Docs/gi-light-buffer.md)
-for the game's settings.
+for the game's settings. The local lights loop uses the same values, captured in the game.
 
 Run from the package root with Matplotlib, NumPy and Pillow. The loops also need Unity 6 and a graphics device.
 
