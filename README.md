@@ -4,9 +4,9 @@
 
 [How it works](Documentation~/how-it-works.md)
 
-| A puzzle board | A village, day to night |
-|---|---|
-| <img src="Documentation~/images/hero.webp" width="400" alt="Two coloured lights circling through a board of balloons at night"> | <img src="Documentation~/images/village.webp" width="400" alt="The camera travelling over a pixel-art village as day turns to night and lanterns light up"> |
+| A puzzle board | A village, day to night | How it works |
+|---|---|---|
+| <img src="Documentation~/images/hero.webp" width="260" alt="Two coloured lights circling through a board of balloons at night"> | <img src="Documentation~/images/village.webp" width="300" alt="The camera travelling over a pixel-art village as day turns to night and lanterns light up"> | <a href="Documentation~/how-it-works.md#local-lights"><img src="Documentation~/images/tune-LocalLights.webp" width="350" alt="Shadow samples swinging toward two circling lights, with the shadow, the bounced colour and the lit board"></a> |
 
 ## Lights
 
@@ -20,7 +20,7 @@ Up to 32 at once, and a sprite reads them all with one or two texture samples.
 
 | Off | On | What it adds |
 |---|---|---|
-| <img src="Documentation~/images/bounce-off.jpg" width="260" alt="Balloons on grass without the bounce light"> | <img src="Documentation~/images/bounce-on.jpg" width="260" alt="The same balloons with soft shadows and tinted grass"> | <img src="Documentation~/images/bounce-alone.jpg" width="260" alt="The bounce light alone, on grey"> |
+| <img src="Documentation~/images/bounce-off.webp" width="260" alt="Two coloured lights circling balloons on grass, without the bounce light"> | <img src="Documentation~/images/bounce-on.webp" width="260" alt="The same lights with soft shadows and tinted grass that turn with them"> | <img src="Documentation~/images/bounce-alone.webp" width="260" alt="The bounce light alone, on grey"> |
 
 Nearby objects shade and tint each other. The strength is turned up here to show it.
 
@@ -40,7 +40,7 @@ The copy of the scene the shadows come from also gives reflections. A Mirror Bal
 
 | All the lights | The scene, small | Its shadows | Its colour |
 |---|---|---|---|
-| <img src="Documentation~/images/how-field.jpg" width="180" alt="The light field texture"> | <img src="Documentation~/images/how-scene.jpg" width="180" alt="The scene capture"> | <img src="Documentation~/images/how-shadow.jpg" width="180" alt="The shadow"> | <img src="Documentation~/images/how-bounce.jpg" width="180" alt="The bounced colour"> |
+| <img src="Documentation~/images/how-field.webp" width="180" alt="The light field texture"> | <img src="Documentation~/images/how-scene.webp" width="180" alt="The scene capture"> | <img src="Documentation~/images/how-shadow.webp" width="180" alt="The shadow"> | <img src="Documentation~/images/how-bounce.webp" width="180" alt="The bounced colour"> |
 
 Four small textures, with nothing read back from the frame.
 See [Tuning Parameters](Documentation~/how-it-works.md#tuning-parameters) and
